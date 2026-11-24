@@ -39,5 +39,7 @@ public class Webcomponent {
 
 	private Boolean highlighted;
 
+	private Boolean hidden;
+
 	private String theme;
 }

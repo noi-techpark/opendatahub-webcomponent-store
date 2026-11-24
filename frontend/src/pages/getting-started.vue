@@ -68,6 +68,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 }
       </pre>
 
+      <h2>Hidden webcomponents</h2>
+      The optional <code>"hidden": true</code> in the manifest (default
+      <code>false</code>) leaves a webcomponent out of the store's list, search
+      and showcase. It is still served by its URL, so it can be loaded by a page
+      that knows it. A manifest without <code>hidden</code> keeps the current
+      setting; <code>"hidden": false</code> shows the webcomponent again.
+      <p />
+
       <h2>Configuration</h2>
       The configuration section of the manifest is needed for the configurator
       to know what options to include.

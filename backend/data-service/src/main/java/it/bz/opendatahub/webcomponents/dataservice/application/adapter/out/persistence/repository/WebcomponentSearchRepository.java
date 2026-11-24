@@ -11,5 +11,5 @@ import org.springframework.data.domain.Pageable;
 import java.util.List;
 
 public interface WebcomponentSearchRepository {
-    Page<WebcomponentModel> findBySearchTermAndTags(String searchTerm, List<String> tags, Pageable pageable);
+    Page<WebcomponentModel> findBySearchTermAndTags(String searchTerm, List<String> tags, boolean includeHidden, Pageable pageable);
 }

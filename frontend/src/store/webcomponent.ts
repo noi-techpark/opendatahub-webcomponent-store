@@ -91,6 +91,15 @@ export const actions: ActionTree<RootState, RootState> = {
 
     // set uuid to real webcomp uuid, to be able to use short names
     const webcomponent = await $api.webcomponent.getOneById(uuid);
+
+    // the API still serves hidden webcomponents for pages that load them; the store shows no page for them
+    if (webcomponent.hidden) {
+      commit('SET_WEBCOMPONENT', null);
+      commit('SET_CONFIGURATION', null);
+      commit('SET_VERSION_TAG', null);
+      throw new Error('Webcomponent not found');
+    }
+
     uuid = webcomponent.uuid;
 
     if (!state.webcomponent || state.webcomponent.uuid !== uuid) {

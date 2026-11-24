@@ -51,5 +51,7 @@ public class WebcomponentModel {
 
     private Boolean highlighted;
 
+    private Boolean hidden;
+
 	private String theme;
 }

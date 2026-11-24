@@ -43,4 +43,6 @@ public class WebcomponentRest {
     private Date datePublished;
 
     private Date dateUpdated;
+
+    private Boolean hidden;
 }

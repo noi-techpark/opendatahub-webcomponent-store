@@ -39,5 +39,7 @@ public class WebcomponentEntryRest {
 
     private Boolean highlighted;
 
+    private Boolean hidden;
+
 	private String theme;
 }

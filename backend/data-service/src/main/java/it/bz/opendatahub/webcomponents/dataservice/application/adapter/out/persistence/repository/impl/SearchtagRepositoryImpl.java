@@ -14,7 +14,7 @@ import java.util.List;
 @Repository
 public class SearchtagRepositoryImpl implements SearchtagRepository {
     private static final String QUERY_USED_SEARCHTAGS = "SELECT DISTINCT trim('\"' FROM b::text) FROM\n" +
-            "  (SELECT JSONB_ARRAY_ELEMENTS(search_tags) as b FROM webcomponent WHERE deleted=false) AS foo;";
+            "  (SELECT JSONB_ARRAY_ELEMENTS(search_tags) as b FROM webcomponent WHERE deleted=false AND hidden=false) AS foo;";
 
     private static final String QUERY_ALL_SEARCHTAGS = QUERY_USED_SEARCHTAGS;
 

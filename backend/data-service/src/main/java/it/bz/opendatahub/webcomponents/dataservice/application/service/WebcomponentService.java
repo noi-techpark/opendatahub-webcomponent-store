@@ -48,8 +48,8 @@ public class WebcomponentService implements GetWebcomponentUseCase, ListWebcompo
 	}
 
 	@Override
-	public List<Webcomponent> listAll() {
-		return readWebcomponentPort.listAll();
+	public List<Webcomponent> listVisible() {
+		return readWebcomponentPort.listVisible();
 	}
 
 	@Override

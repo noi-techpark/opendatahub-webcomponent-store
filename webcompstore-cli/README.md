@@ -32,18 +32,26 @@ pip3 install -r requirements.txt
 You can get the following help message running `python3 webcompstore-cli.py --help`
 
 ```
-usage: webcompstore-cli.py [-h] [-l] [-y] [--push VERSION_TAG] [--delete UUID] [--production] [--lighthouse] [--size] [--version]
+usage: webcompstore-cli.py [-h] [-l] [-y] [--push VERSION_TAG] [--delete UUID] [--hide UUID | --unhide UUID] [--production] [--lighthouse] [--size] [--version]
 
 Webcomponent-Store cli program to interact with the API.
 
 optional arguments:
   -h, --help          show this help message and exit
-  -l, --list          Prints list of all webcomponents.
+  -l, --list          Prints the public list of webcomponents, hidden ones are left out.
   -y, --yes           Don't ask for confirmation on critical actions like deleting.
   --push VERSION_TAG  Push a webcomponent to the store with the given version-tag (usually the git commit sha).
   --delete UUID       Deletes a webcomponent with the give uuid.
+  --hide UUID         Hides the webcomponent with the given uuid or short name from the store's list, search and showcase. It stays available by URL. A push keeps it hidden unless the manifest says "hidden": false.
+  --unhide UUID       Shows the webcomponent with the given uuid or short name in the store again.
   --production        Use production URL for API: api.webcomponents.opendatahub.com
   --lighthouse        Refetches the lighthouse stats for every webcomponent.
   --size              Recalculates the size for every webcomponent.
   --version           Output version information and exits.
+```
+
+The tests run the cli against a local stand-in server, no network and no Keycloak needed:
+
+```
+python3 -m unittest test_webcompstore_cli
 ```

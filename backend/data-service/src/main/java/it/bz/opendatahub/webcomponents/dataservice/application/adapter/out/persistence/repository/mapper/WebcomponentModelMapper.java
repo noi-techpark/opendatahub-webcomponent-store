@@ -30,6 +30,7 @@ public class WebcomponentModelMapper implements RowMapper<WebcomponentModel> {
         model.setImage(resultSet.getString("image"));
         model.setLicense(resultSet.getString("license"));
         model.setHighlighted(resultSet.getBoolean("highlighted"));
+        model.setHidden(resultSet.getBoolean("hidden"));
         model.setTheme(resultSet.getString("theme"));
 
 

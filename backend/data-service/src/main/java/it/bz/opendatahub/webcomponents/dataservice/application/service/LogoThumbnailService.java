@@ -89,7 +89,7 @@ public class LogoThumbnailService {
 		var count = 0;
 
 		try {
-			for (var webcomponent : listWebcomponentUseCase.listAll()) {
+			for (var webcomponent : listWebcomponentUseCase.listVisible()) {
 				try {
 					cache.put(webcomponent.getUuid(), render(webcomponent.getUuid()));
 					count++;

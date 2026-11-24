@@ -36,4 +36,6 @@ export interface WebcomponentModel {
   datePublished: string;
 
   dateUpdated: string;
+
+  hidden: boolean;
 }

@@ -6,7 +6,10 @@
 
 <template>
     <div style="min-height: 1000px">
-        <div v-if="component && config" class="pb-5">
+        <div v-if="$fetchState.error" class="container p-5">
+            <h1>{{ fetchErrorMessage }}</h1>
+        </div>
+        <div v-else-if="component && config" class="pb-5">
             <div class="bg-light" style="display: flex; flex-direction: column">
                 <div class="container-fluid container-extended pb-0 pt-3 pt-sm-5 pl-4 pr-4" id="chooseRightSidebarTab">
 
@@ -316,6 +319,13 @@
         },
         
         computed: {
+            fetchErrorMessage(): string {
+                const message = (this.$fetchState.error && this.$fetchState.error.message) || '';
+                if (/not found|status code 404/i.test(message)) {
+                    return 'Webcomponent not found';
+                }
+                return 'The webcomponent could not be loaded. Please try again later.';
+            },
             getDetailsLink() {
                 if (this.version) {
                     return window.location.origin+this.localePath({

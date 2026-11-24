@@ -8,6 +8,7 @@ import it.bz.opendatahub.webcomponents.common.testing.BeanAssert;
 import it.bz.opendatahub.webcomponents.dataservice.application.domain.Webcomponent;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.CreateWebcomponentUseCase;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.ReplaceWebcomponentLogoUseCase;
+import it.bz.opendatahub.webcomponents.dataservice.application.port.in.UpdateWebcomponentHiddenUseCase;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.UpdateWebcomponentUseCase;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.out.ReadWebcomponentPort;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.out.WriteWebcomponentPort;
@@ -44,6 +45,7 @@ class WebcomponentAdminServiceTest {
 		WEBCOMPONENT_A.setUuid("A");
 		WEBCOMPONENT_A.setImage("image.png");
 		WEBCOMPONENT_A.setDeleted(false);
+		WEBCOMPONENT_A.setHidden(false);
 
 		readWebcomponentPort = Mockito.mock(ReadWebcomponentPort.class);
 		writeWebcomponentPort = Mockito.mock(WriteWebcomponentPort.class);
@@ -133,12 +135,79 @@ class WebcomponentAdminServiceTest {
 		request.setCopyrightHolders(new ArrayList<>());
 		request.setAuthors(new ArrayList<>());
 		request.setSearchTags(new ArrayList<>());
+		request.setHidden(true);
 
 		var result = webcomponentAdminService.updateWebcomponent(WEBCOMPONENT_A.getUuid(), request);
 
 		assertThat(result.getTitle()).isEqualTo(request.getTitle());
 
 		BeanAssert.assertThat(result).hasCopiedAllProperties(request);
+	}
+
+	private Webcomponent updateWithHidden(Boolean stored, Boolean requested) {
+		WEBCOMPONENT_A.setHidden(stored);
+		when(readWebcomponentPort.getWebcomponentById(WEBCOMPONENT_A.getUuid())).thenReturn(WEBCOMPONENT_A);
+		when(writeWebcomponentPort.saveWebcomponent(WEBCOMPONENT_A)).thenReturn(WEBCOMPONENT_A);
+
+		var request = new UpdateWebcomponentUseCase.WebcomponentUpdateRequest();
+		request.setHidden(requested);
+
+		return webcomponentAdminService.updateWebcomponent(WEBCOMPONENT_A.getUuid(), request);
+	}
+
+	@Test
+	void updateWebcomponentKeepsStoredHiddenWhenAbsent() {
+		assertThat(updateWithHidden(true, null).getHidden()).isTrue();
+		assertThat(updateWithHidden(false, null).getHidden()).isFalse();
+	}
+
+	@Test
+	void updateWebcomponentUnhidesOnlyOnExplicitFalse() {
+		assertThat(updateWithHidden(true, false).getHidden()).isFalse();
+	}
+
+	@Test
+	void updateWebcomponentHidesOnExplicitTrue() {
+		assertThat(updateWithHidden(false, true).getHidden()).isTrue();
+	}
+
+	@Test
+	void requestsLeaveHiddenAbsentByDefault() {
+		assertThat(new UpdateWebcomponentUseCase.WebcomponentUpdateRequest().getHidden()).isNull();
+		assertThat(new CreateWebcomponentUseCase.WebcomponentCreateRequest().getHidden()).isNull();
+	}
+
+	@Test
+	void updateHiddenThrowsWhenNullArguments() {
+		assertThatNullPointerException().isThrownBy(
+			() -> webcomponentAdminService.updateHidden(null, new UpdateWebcomponentHiddenUseCase.WebcomponentHiddenUpdateRequest(true))
+		);
+		assertThatNullPointerException().isThrownBy(
+			() -> webcomponentAdminService.updateHidden("abx", null)
+		);
+	}
+
+	@Test
+	void updateHiddenThrowsWhenWebcomponentDoesNotExist() {
+		when(readWebcomponentPort.getWebcomponentById(NON_EXISTING_ID)).thenThrow(new NotFoundException(""));
+
+		assertThatExceptionOfType(NotFoundException.class).isThrownBy(
+			() -> webcomponentAdminService.updateHidden(NON_EXISTING_ID, new UpdateWebcomponentHiddenUseCase.WebcomponentHiddenUpdateRequest(true))
+		);
+	}
+
+	@Test
+	void updateHiddenSetsAndUnsetsFlagAndSaves() {
+		when(readWebcomponentPort.getWebcomponentById(WEBCOMPONENT_A.getUuid())).thenReturn(WEBCOMPONENT_A);
+		when(writeWebcomponentPort.saveWebcomponent(WEBCOMPONENT_A)).thenReturn(WEBCOMPONENT_A);
+
+		var hidden = webcomponentAdminService.updateHidden(WEBCOMPONENT_A.getUuid(), new UpdateWebcomponentHiddenUseCase.WebcomponentHiddenUpdateRequest(true));
+		assertThat(hidden.getHidden()).isTrue();
+
+		var visible = webcomponentAdminService.updateHidden(WEBCOMPONENT_A.getUuid(), new UpdateWebcomponentHiddenUseCase.WebcomponentHiddenUpdateRequest(false));
+		assertThat(visible.getHidden()).isFalse();
+
+		verify(writeWebcomponentPort, times(2)).saveWebcomponent(WEBCOMPONENT_A);
 	}
 
 	@Test
@@ -187,6 +256,7 @@ class WebcomponentAdminServiceTest {
 		request.setImagePngBase64(PNG_BASE64);
 		request.setAuthors(new ArrayList<>());
 		request.setSearchTags(new ArrayList<>());
+		request.setHidden(false);
 
 		var result = webcomponentAdminService.createWebcomponent(request);
 
@@ -195,6 +265,27 @@ class WebcomponentAdminServiceTest {
 		assertThat(result.getUuid()).isNotBlank();
 		assertThat(result.getDeleted()).isFalse();
 		assertThat(result.getImage()).isNotBlank();
+	}
+
+	@Test
+	void createWebcomponentDoesCopyHidden() {
+		when(writeWebcomponentPort.saveWebcomponent(any())).thenAnswer(i -> i.getArguments()[0]);
+
+		var request = new CreateWebcomponentUseCase.WebcomponentCreateRequest();
+		request.setImagePngBase64(PNG_BASE64);
+		request.setHidden(true);
+
+		assertThat(webcomponentAdminService.createWebcomponent(request).getHidden()).isTrue();
+	}
+
+	@Test
+	void createWebcomponentIsVisibleWhenHiddenIsAbsent() {
+		when(writeWebcomponentPort.saveWebcomponent(any())).thenAnswer(i -> i.getArguments()[0]);
+
+		var request = new CreateWebcomponentUseCase.WebcomponentCreateRequest();
+		request.setImagePngBase64(PNG_BASE64);
+
+		assertThat(webcomponentAdminService.createWebcomponent(request).getHidden()).isFalse();
 	}
 
 	@Test

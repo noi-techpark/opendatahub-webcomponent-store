@@ -9,6 +9,7 @@ import it.bz.opendatahub.webcomponents.dataservice.application.domain.Webcompone
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.CreateWebcomponentUseCase;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.DeleteWebcomponentUseCase;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.ReplaceWebcomponentLogoUseCase;
+import it.bz.opendatahub.webcomponents.dataservice.application.port.in.UpdateWebcomponentHiddenUseCase;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.UpdateWebcomponentUseCase;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.out.ReadWebcomponentPort;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.out.WriteWebcomponentPort;
@@ -26,7 +27,7 @@ import java.util.Base64;
 import java.util.UUID;
 
 @Service
-public class WebcomponentAdminService implements CreateWebcomponentUseCase, UpdateWebcomponentUseCase, DeleteWebcomponentUseCase, ReplaceWebcomponentLogoUseCase {
+public class WebcomponentAdminService implements CreateWebcomponentUseCase, UpdateWebcomponentUseCase, UpdateWebcomponentHiddenUseCase, DeleteWebcomponentUseCase, ReplaceWebcomponentLogoUseCase {
 	public static final String WCS_LOGO_PNG = "wcs-logo.png";
 	private final ReadWebcomponentPort readWebcomponentPort;
 	private final WriteWebcomponentPort writeWebcomponentPort;
@@ -54,6 +55,7 @@ public class WebcomponentAdminService implements CreateWebcomponentUseCase, Upda
 
 
 		ConverterUtils.copyProperties(request, webcomponent);
+		webcomponent.setHidden(Boolean.TRUE.equals(request.getHidden()));
 
 		updateLogo(webcomponent, request.getImagePngBase64());
 
@@ -66,9 +68,21 @@ public class WebcomponentAdminService implements CreateWebcomponentUseCase, Upda
 	@Transactional
 	public Webcomponent updateWebcomponent(@NonNull final String webcomponentUuid, @NonNull final WebcomponentUpdateRequest request) {
 		var webcomponent = readWebcomponentPort.getWebcomponentById(webcomponentUuid);
+		var hidden = webcomponent.getHidden();
 
 		ConverterUtils.copyProperties(request, webcomponent);
+		if (request.getHidden() == null) {
+			webcomponent.setHidden(hidden);
+		}
 
+		return writeWebcomponentPort.saveWebcomponent(webcomponent);
+	}
+
+	@Override
+	@Transactional
+	public Webcomponent updateHidden(@NonNull final String webcomponentUuid, @NonNull final WebcomponentHiddenUpdateRequest request) {
+		var webcomponent = readWebcomponentPort.getWebcomponentById(webcomponentUuid);
+		webcomponent.setHidden(request.getHidden());
 		return writeWebcomponentPort.saveWebcomponent(webcomponent);
 	}
 

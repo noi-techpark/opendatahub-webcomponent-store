@@ -200,8 +200,8 @@ def put_version(token, uuid, wcs_manifest, dist_files, version_tag):
         exit(3)
 
 
-def find_webcomp(repository_url):
-    for element in get_list()["content"]:
+def find_webcomp(token, repository_url):
+    for element in get_admin_list(token, repository_url)["content"]:
         if repository_url == element["repositoryUrl"]:
             return element
     return None
@@ -211,6 +211,42 @@ def get_list():
     url = api_url + "webcomponent?pageSize=1000000"
     response = requests.get(url)
     return response.json()
+
+
+# the public list leaves hidden webcomponents out, a push must still find them
+def get_admin_list(token, repository_url):
+    url = api_url + "admin/webcomponent"
+    headers = {
+        "Authorization": "Bearer " + token
+    }
+    params = {"searchTerm": repository_url, "pageSize": 100}
+    response = requests.get(url, headers=headers, params=params)
+    # a backend without hidden webcomponents has no admin list
+    if response.status_code in (404, 405):
+        return get_list()
+    if response.status_code != 200:
+        print("Could not list webcomponents: GET " + url)
+        print("Status Code", response.status_code)
+        print("Error message", response.text)
+        exit(8)
+    return response.json()
+
+
+def patch_hidden(token, uuid, hidden):
+    url = api_url + "admin/webcomponent/" + uuid + "/hidden"
+
+    headers = {
+        "Content": "application/json",
+        "Authorization": "Bearer " + token
+    }
+
+    response = requests.patch(url, headers=headers, json={"hidden": hidden})
+
+    print("PATCH " + url)
+    print("Status Code", response.status_code)
+    if response.status_code != 200:
+        print("Error message", response.text)
+        exit(7)
 
 
 def confirm(text=""):
@@ -228,13 +264,18 @@ if __name__ == '__main__':
 
     # parser.add_argument('-v', '--verbose', help="Produce verbose output.", action="store_true")
     parser.add_argument(
-        '-l', '--list', help="Prints list of all webcomponents.", action="store_true")
+        '-l', '--list', help="Prints the public list of webcomponents, hidden ones are left out.", action="store_true")
     parser.add_argument(
         '-y', '--yes', help="Don't ask for confirmation on critical actions like deleting.", action="store_true")
     parser.add_argument('--push', metavar='VERSION_TAG',
                         help="Push a webcomponent to the store with the given version-tag (usually the git commit sha).")
     parser.add_argument('--delete', metavar='UUID',
                         help="Deletes a webcomponent with the give uuid.")
+    visibility = parser.add_mutually_exclusive_group()
+    visibility.add_argument('--hide', metavar='UUID',
+                            help="Hides the webcomponent with the given uuid or short name from the store's list, search and showcase. It stays available by URL. A push keeps it hidden unless the manifest says \"hidden\": false.")
+    visibility.add_argument('--unhide', metavar='UUID',
+                            help="Shows the webcomponent with the given uuid or short name in the store again.")
     parser.add_argument(
         '--production', help="Use production URL for API: api.webcomponents.opendatahub.com", action="store_true")
     parser.add_argument(
@@ -283,9 +324,9 @@ if __name__ == '__main__':
             print("example: https://github.com/noi-techpark/webcomp-carsharing.git")
             exit(5)
 
-        webcomp = find_webcomp(wcs_manifest["repositoryUrl"])
-
         token = get_token()
+
+        webcomp = find_webcomp(token, wcs_manifest["repositoryUrl"])
 
         version_tag = str(args.push)[0:8]
 
@@ -308,6 +349,12 @@ if __name__ == '__main__':
 
     if(args.size):
         size()
+
+    if(args.hide):
+        patch_hidden(get_token(), args.hide, True)
+
+    if(args.unhide):
+        patch_hidden(get_token(), args.unhide, False)
 
     if(args.delete):
         if not args.yes:

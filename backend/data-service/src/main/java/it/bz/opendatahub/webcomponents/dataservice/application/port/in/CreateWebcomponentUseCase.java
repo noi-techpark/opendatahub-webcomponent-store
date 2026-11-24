@@ -49,5 +49,7 @@ public interface CreateWebcomponentUseCase {
 
 		@NotNull
 		private List<String> searchTags;
+
+		private Boolean hidden;
 	}
 }

@@ -33,5 +33,7 @@ export interface WebcomponentEntryModel {
   
   highlighted: boolean;
 
+  hidden: boolean;
+
   theme: string;
 }

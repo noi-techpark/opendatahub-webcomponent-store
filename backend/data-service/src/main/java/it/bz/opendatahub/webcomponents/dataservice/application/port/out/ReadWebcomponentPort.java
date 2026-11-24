@@ -17,5 +17,7 @@ public interface ReadWebcomponentPort {
 
 	List<Webcomponent> listAll();
 
+	List<Webcomponent> listVisible();
+
 	Page<Webcomponent> listPagedAndFiltered(@NonNull Pageable pageRequest, @NonNull ListWebcomponentUseCase.WebcomponentFilter filter);
 }

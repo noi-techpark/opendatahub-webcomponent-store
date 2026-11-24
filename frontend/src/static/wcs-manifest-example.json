@@ -23,6 +23,7 @@
 	],
 	"image": "wcs-logo.png",
 	"searchTags": ["testing", "tools"],
+	"hidden": false,
 	"dist": {
 		"basePath": "dist",
 		"files": ["no-existing-widget.min.js"]

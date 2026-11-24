@@ -244,6 +244,30 @@ repository's root directory. A manifest file should look like this:
 }
 ```
 
+#### Hidden webcomponents
+
+The optional boolean `hidden` (default `false`) keeps a webcomponent out of the
+store's list, search, tag cloud and showcase, and out of the pre-rendered logo
+thumbnails. A hidden webcomponent is still served by its URL: the detail API
+(`GET /webcomponent/{uuid or shortName}`, which returns `hidden`), its version
+configuration, the preview, the logo and the dist files of the delivery service
+keep working, so a page can load it. The store's own detail and fullscreen
+pages show nothing for it.
+
+```
+  "searchTags": ["map"],
+  "hidden": true,
+```
+
+A push without `hidden` in the manifest keeps the stored value (`false` for a
+new webcomponent); only an explicit `"hidden": false` makes a hidden
+webcomponent visible again and `"hidden": true` hides it.
+`webcompstore-cli.py --hide <uuid or shortName>` and `--unhide` change the flag
+without a push through `PATCH /admin/webcomponent/{uuid}/hidden`.
+`GET /admin/webcomponent` lists all webcomponents, hidden ones included, and
+needs the bearer token; it accepts `searchTerm`, `tags`, `pageNumber` and
+`pageSize` like the public list.
+
 The configuration section of the manifest is needed for the configurator to know what options to include.
 ```
 "configuration": {

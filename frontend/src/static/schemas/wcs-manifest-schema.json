@@ -419,6 +419,10 @@
 		"searchTags": {
 			"$ref": "#/definitions/stringArray"
 		},
+		"hidden": {
+			"type": "boolean",
+			"default": false
+		},
 		"dist": {
 			"$ref": "#/definitions/dist"
 		},

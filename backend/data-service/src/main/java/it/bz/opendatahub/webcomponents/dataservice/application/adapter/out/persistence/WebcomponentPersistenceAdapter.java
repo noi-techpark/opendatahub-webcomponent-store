@@ -52,8 +52,14 @@ public class WebcomponentPersistenceAdapter implements ReadWebcomponentPort, Wri
 	}
 
 	@Override
+	public List<Webcomponent> listVisible() {
+		var result = webcomponentRepository.findAllByDeletedFalseAndHiddenFalse();
+		return webcomponentConverter.convert(result);
+	}
+
+	@Override
 	public Page<Webcomponent> listPagedAndFiltered(@NonNull Pageable pageRequest, ListWebcomponentUseCase.@NonNull WebcomponentFilter filter) {
-		var result = webcomponentSearchRepository.findBySearchTermAndTags(filter.getSearchTerm(), filter.getTags(), pageRequest);
+		var result = webcomponentSearchRepository.findBySearchTermAndTags(filter.getSearchTerm(), filter.getTags(), filter.isIncludeHidden(), pageRequest);
 
 		return webcomponentConverter.convert(result);
 	}

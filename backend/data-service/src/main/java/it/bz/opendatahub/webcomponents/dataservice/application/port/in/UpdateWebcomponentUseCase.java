@@ -47,5 +47,7 @@ public interface UpdateWebcomponentUseCase {
 
 		@NotNull
 		private List<String> searchTags;
+
+		private Boolean hidden;
 	}
 }
