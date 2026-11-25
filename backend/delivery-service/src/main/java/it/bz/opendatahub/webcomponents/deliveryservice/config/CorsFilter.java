@@ -28,8 +28,13 @@ public class CorsFilter implements Filter {
     private static final Logger LOGGER = LoggerFactory.getLogger(CorsFilter.class);
     private static final String OPTIONS = "OPTIONS";
 
-    @Value("${frontend.url-allowed}")
-    private String allowedFrontendUrl;
+    private static final String DIST_PREFIX = "/dist/";
+
+    private final String allowedFrontendUrl;
+
+    public CorsFilter(@Value("${frontend.url-allowed}") String allowedFrontendUrl) {
+        this.allowedFrontendUrl = allowedFrontendUrl;
+    }
 
     @Override
     public void init(FilterConfig filterConfig) {
@@ -40,10 +45,18 @@ public class CorsFilter implements Filter {
 
         HttpServletResponse response = (HttpServletResponse) servletResponse;
         HttpServletRequest request = (HttpServletRequest) servletRequest;
-        response.setHeader("Access-Control-Allow-Origin", allowedFrontendUrl);
-        response.setHeader("Access-Control-Allow-Credentials", "true");
-        response.setHeader("Access-Control-Allow-Methods", "GET, PUT, POST, DELETE, HEAD, OPTIONS");
-        response.setHeader("Access-Control-Allow-Headers", "Origin, Accept, X-Requested-With, Content-Type, Access-Control-Request-Method, Access-Control-Request-Headers, Authorization");
+        if (isDistRequest(request)) {
+            // public files: any page may load them as module scripts with crossorigin=anonymous, which sends no credentials
+            response.setHeader("Access-Control-Allow-Origin", "*");
+            response.setHeader("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
+            response.setHeader("Access-Control-Allow-Headers", "Origin, Accept, Content-Type, If-None-Match, Range");
+            response.setHeader("Access-Control-Max-Age", "86400");
+        } else {
+            response.setHeader("Access-Control-Allow-Origin", allowedFrontendUrl);
+            response.setHeader("Access-Control-Allow-Credentials", "true");
+            response.setHeader("Access-Control-Allow-Methods", "GET, PUT, POST, DELETE, HEAD, OPTIONS");
+            response.setHeader("Access-Control-Allow-Headers", "Origin, Accept, X-Requested-With, Content-Type, Access-Control-Request-Method, Access-Control-Request-Headers, Authorization");
+        }
 
         LOGGER.trace("Request-Method: {}", request.getMethod());
 
@@ -61,6 +74,11 @@ public class CorsFilter implements Filter {
         }
         // Forward real request
         filterChain.doFilter(servletRequest, servletResponse);
+    }
+
+    private static boolean isDistRequest(HttpServletRequest request) {
+        String path = request.getRequestURI().substring(request.getContextPath().length());
+        return path.startsWith(DIST_PREFIX);
     }
 
     @Override

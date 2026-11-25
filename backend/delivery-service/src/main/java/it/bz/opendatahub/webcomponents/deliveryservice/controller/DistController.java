@@ -19,6 +19,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/dist")
 public class DistController {
+    // a published version never changes its bytes, see the data-service
+    static final String CACHE_IMMUTABLE = "public, max-age=31536000, immutable";
+    // "latest" and unversioned paths move with every release
+    static final String CACHE_LATEST = "public, max-age=300, must-revalidate";
+
     private final DistService distService;
 
     @Autowired
@@ -32,7 +37,7 @@ public class DistController {
 
         DistFile distFile = getDist(webcomponentId, file, null);
 
-        HttpHeaders responseHeaders = createResponseHeaders(distFile);
+        HttpHeaders responseHeaders = createResponseHeaders(distFile, CACHE_LATEST);
 
         return new ResponseEntity<>(distFile.getPayload(), responseHeaders, HttpStatus.OK);
     }
@@ -44,7 +49,7 @@ public class DistController {
 
         DistFile distFile = getDist(webcomponentId, file, version);
 
-        HttpHeaders responseHeaders = createResponseHeaders(distFile);
+        HttpHeaders responseHeaders = createResponseHeaders(distFile, CACHE_IMMUTABLE);
 
         return new ResponseEntity<>(distFile.getPayload(), responseHeaders, HttpStatus.OK);
     }
@@ -56,9 +61,13 @@ public class DistController {
         return distService.getDistFile(webcomponentId, file, version);
     }
 
-    private HttpHeaders createResponseHeaders(DistFile distFile) {
+    private HttpHeaders createResponseHeaders(DistFile distFile, String cacheControl) {
         HttpHeaders responseHeaders = new HttpHeaders();
         responseHeaders.setContentType(MediaType.parseMediaType(distFile.getMimetype()));
+        responseHeaders.setCacheControl(cacheControl);
+        responseHeaders.setETag(distFile.getEtag());
+        responseHeaders.set("X-Content-Type-Options", "nosniff");
+        responseHeaders.set("Cross-Origin-Resource-Policy", "cross-origin");
 
         return responseHeaders;
     }

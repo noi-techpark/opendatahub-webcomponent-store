@@ -17,6 +17,7 @@ import java.net.URLConnection;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Locale;
 
 @Service
 public class DistServiceImpl implements DistService {
@@ -46,6 +47,14 @@ public class DistServiceImpl implements DistService {
     }
 
     private String detectMimetype(String filename) {
+        String lower = filename.toLowerCase(Locale.ROOT);
+        // the platform's mime table disagrees on these (application/javascript, no charset), and nosniff makes a wrong type fatal
+        if (lower.endsWith(".js") || lower.endsWith(".mjs")) {
+            return "text/javascript; charset=utf-8";
+        }
+        if (lower.endsWith(".css")) {
+            return "text/css; charset=utf-8";
+        }
         Path path = new File(filename).toPath();
         try {
             String result = Files.probeContentType(path);
