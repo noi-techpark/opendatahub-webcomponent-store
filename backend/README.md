@@ -6,7 +6,7 @@ SPDX-License-Identifier: CC0-1.0
 
 # ODH: Webcomponents
 
-Web component store for OpenDataHub.
+Web component store for Open Data Hub.
 
 - [ODH: Webcomponents](#odh-webcomponents)
   - [Getting started](#getting-started)
