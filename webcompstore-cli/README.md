@@ -41,7 +41,7 @@ optional arguments:
   -h, --help          show this help message and exit
   -l, --list          Prints the public list of webcomponents, hidden ones are left out.
   -y, --yes           Don't ask for confirmation on critical actions like deleting.
-  --push VERSION_TAG  Push a webcomponent to the store with the given version-tag: a git commit sha (shortened to 8 characters) or a release version like 1.4.0. A published version cannot be pushed again.
+  --push VERSION_TAG  Push a webcomponent to the store with the given version-tag: a git commit sha (shortened to 8 characters) or a release version like 1.4.0 (up to 32 characters). A published version cannot be pushed again.
   --delete UUID       Deletes a webcomponent with the give uuid.
   --hide UUID         Hides the webcomponent with the given uuid or short name from the store's list, search and showcase. It stays available by URL. A push keeps it hidden unless the manifest says "hidden": false.
   --unhide UUID       Shows the webcomponent with the given uuid or short name in the store again.
@@ -51,9 +51,11 @@ optional arguments:
   --version           Output version information and exits.
 ```
 
-A version tag that looks like a git sha (9 to 64 hex digits) is shortened to 8
-characters, anything else is used as it is; it ends up in the dist URL, so it
-may only contain letters, digits, `.`, `_` and `-` and must not be `latest`.
+A full git sha (exactly 40 or 64 hex digits) is shortened to 8 characters,
+anything else is used as it is. The tag ends up in the dist URL and in a
+`varchar(32)` column, so it is 1 to 32 characters of letters, digits, `.`, `_`
+and `-`, starts with a letter or digit and is not `latest` (the cli exits with 9
+otherwise; the backend answers `400`).
 The backend never overwrites a published version: pushing an existing version
 tag fails with `409` and exit code 3 (2 for the first push of a new webcomponent),
 push a new tag instead.

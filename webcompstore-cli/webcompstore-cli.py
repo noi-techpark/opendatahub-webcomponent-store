@@ -53,17 +53,18 @@ def get_token():
     return keycloak_openid.token("", "", "client_credentials")["access_token"]
 
 
-# a git sha is shortened, a release version like 1.4.0 is kept as it is
+# a full git sha (sha-1 or sha-256) is shortened, anything else like 1.4.0 or 20251125 is kept as it is
 def to_version_tag(value):
     value = str(value)
-    if re.fullmatch(r"[0-9a-f]{9,64}", value):
+    if re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", value):
         return value[0:8]
     return value
 
 
+# the backend stores the tag in a varchar(32) and uses it as a directory and URL segment
 def check_version_tag(version_tag):
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", version_tag) or version_tag == "latest":
-        print("Version tag '" + version_tag + "' is not usable: it ends up in the dist URL, so it may only contain letters, digits, '.', '_' and '-', and must not be 'latest'.")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,31}", version_tag) or version_tag.lower() == "latest":
+        print("Version tag '" + version_tag + "' is not usable: it ends up in the dist URL, so it must be 1 to 32 characters of letters, digits, '.', '_' and '-', start with a letter or digit, and must not be 'latest'.")
         exit(9)
 
 
@@ -288,7 +289,7 @@ if __name__ == '__main__':
     parser.add_argument(
         '-y', '--yes', help="Don't ask for confirmation on critical actions like deleting.", action="store_true")
     parser.add_argument('--push', metavar='VERSION_TAG',
-                        help="Push a webcomponent to the store with the given version-tag: a git commit sha (shortened to 8 characters) or a release version like 1.4.0. A published version cannot be pushed again.")
+                        help="Push a webcomponent to the store with the given version-tag: a full git commit sha (shortened to 8 characters) or a release version like 1.4.0 (up to 32 characters). A published version cannot be pushed again.")
     parser.add_argument('--delete', metavar='UUID',
                         help="Deletes a webcomponent with the give uuid.")
     visibility = parser.add_mutually_exclusive_group()

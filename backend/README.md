@@ -180,9 +180,9 @@ newest version. All `/dist/**` responses carry:
 
 | Header | Value |
 |---|---|
-| `Access-Control-Allow-Origin` | `*`, and no `Access-Control-Allow-Credentials`: the files are public, `<script type="module" crossorigin="anonymous">` loads them. Every other route keeps answering with the store frontend's origin and credentials. |
+| `Access-Control-Allow-Origin` | `*` (decided on the decoded path, so `/dist;x=1/…` and `/%64ist/…` are covered too), and no `Access-Control-Allow-Credentials`: the files are public, `<script type="module" crossorigin="anonymous">` loads them. Every other route keeps answering with the store frontend's origin and credentials. |
 | `Cache-Control` | `public, max-age=31536000, immutable` for `/{uuid}/{version}/{file}`; `public, max-age=300, must-revalidate` for `latest` and unversioned paths |
-| `Content-Type` | `text/javascript; charset=utf-8` for `.js` and `.mjs`, `text/css; charset=utf-8` for `.css`, otherwise detected from the file name |
+| `Content-Type` | `text/javascript; charset=utf-8` for `.js` and `.mjs`, `text/css; charset=utf-8` for `.css`, `application/json; charset=utf-8` for `.json` and `.map`, `application/wasm` for `.wasm`, `image/svg+xml` for `.svg` (extensions in any case), otherwise detected from the file name |
 | `X-Content-Type-Options` | `nosniff` |
 | `Cross-Origin-Resource-Policy` | `cross-origin` |
 | `ETag` | weak (`W/"..."`, a SHA-256 of the file's bytes), `If-None-Match` answers `304`. Weak on purpose: Tomcat does not compress responses with a strong ETag. |
@@ -292,6 +292,20 @@ was deleted and is pushed again, or a push that failed after writing its files)
 is only accepted when the pushed files are byte for byte the stored ones, they
 are then kept as they are; any other set or content answers `409` and nothing is
 written. A fixed widget is a new version.
+
+The files of a new version appear in one atomic step (written to a sibling
+staging directory, then moved to `dist`), so the delivery service never serves a
+part of a version, and they are removed again if the database transaction does
+not commit. The one case that leaves files without a database row is a crash
+between those two steps: pushing the very same files again works, a rebuilt
+artefact needs `<workspace>/<uuid>/<version>` deleted by hand first. A duplicate
+key in the database answers `409` too.
+
+Validation on the data-service: a version tag is `[A-Za-z0-9][A-Za-z0-9._-]{0,31}`
+and not `latest` (any case); a dist file name is a relative path without empty,
+`.` or `..` segments, backslashes or a leading `/`; `PUT .../{versionTag}`
+needs the same `versionTag` in the body; all answer `400` otherwise. The
+delivery service answers `404` for `.` or `..` in any path segment.
 
 The configuration section of the manifest is needed for the configurator to know what options to include.
 ```

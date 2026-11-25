@@ -30,6 +30,8 @@ class KeycloakOpenID:
         return {"access_token": "test-token"}
 """
 
+SHA = "abcdef1234567890abcdef1234567890abcdef12"
+
 MANIFEST = {
     "title": "Hidden widget",
     "shortName": "hidden-widget",
@@ -165,7 +167,7 @@ class CliTest(unittest.TestCase):
     def test_push_sends_hidden_from_manifest_when_creating(self):
         server = self.serve()
 
-        result = self.run_cli(server, "--push", "abcdef123456", manifest={**MANIFEST, "hidden": True})
+        result = self.run_cli(server, "--push", SHA, manifest={**MANIFEST, "hidden": True})
 
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         created = server.calls("POST")[0]
@@ -175,7 +177,7 @@ class CliTest(unittest.TestCase):
     def test_push_without_hidden_in_manifest_leaves_the_default_to_the_api(self):
         server = self.serve()
 
-        result = self.run_cli(server, "--push", "abcdef123456", manifest=MANIFEST)
+        result = self.run_cli(server, "--push", SHA, manifest=MANIFEST)
 
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertNotIn("hidden", server.calls("POST")[0][3])
@@ -184,7 +186,7 @@ class CliTest(unittest.TestCase):
         existing = {"uuid": "existing-uuid", "repositoryUrl": MANIFEST["repositoryUrl"], "hidden": True}
         server = self.serve(admin_list=[existing])
 
-        result = self.run_cli(server, "--push", "abcdef123456", manifest={**MANIFEST, "hidden": True})
+        result = self.run_cli(server, "--push", SHA, manifest={**MANIFEST, "hidden": True})
 
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(server.calls("POST"), [])
@@ -198,7 +200,7 @@ class CliTest(unittest.TestCase):
     def test_push_looks_up_the_repository_instead_of_listing_everything(self):
         server = self.serve()
 
-        self.run_cli(server, "--push", "abcdef123456", manifest=MANIFEST)
+        self.run_cli(server, "--push", SHA, manifest=MANIFEST)
 
         query = parse_qs(urlparse(server.calls("GET")[0][1]).query)
         self.assertEqual(query["searchTerm"], [MANIFEST["repositoryUrl"]])
@@ -210,7 +212,7 @@ class CliTest(unittest.TestCase):
                 existing = {"uuid": "existing-uuid", "repositoryUrl": MANIFEST["repositoryUrl"]}
                 server = self.serve(public_list=[existing], admin_status=status)
 
-                result = self.run_cli(server, "--push", "abcdef123456", manifest=MANIFEST)
+                result = self.run_cli(server, "--push", SHA, manifest=MANIFEST)
 
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertEqual(server.calls("POST"), [])
@@ -221,7 +223,7 @@ class CliTest(unittest.TestCase):
             with self.subTest(status=status):
                 server = self.serve(admin_status=status)
 
-                result = self.run_cli(server, "--push", "abcdef123456", manifest=MANIFEST)
+                result = self.run_cli(server, "--push", SHA, manifest=MANIFEST)
 
                 self.assertEqual(result.returncode, 8)
                 self.assertNotIn("Traceback", result.stderr)
@@ -230,7 +232,16 @@ class CliTest(unittest.TestCase):
                 self.assertEqual(server.calls("POST") + server.calls("PUT"), [])
 
     def test_push_keeps_a_release_version_and_shortens_a_git_sha(self):
-        for pushed, expected in (("1.4.0", "1.4.0"), ("2025.11.1", "2025.11.1"), ("abcdef123456", "abcdef12"), ("a" * 40, "aaaaaaaa")):
+        for pushed, expected in (
+            ("1.4.0", "1.4.0"),
+            ("2025.11.1", "2025.11.1"),
+            ("20251125", "20251125"),
+            ("202511251230", "202511251230"),
+            ("abcdef123456", "abcdef123456"),
+            (SHA, "abcdef12"),
+            ("a" * 64, "aaaaaaaa"),
+            ("A" * 32, "A" * 32),
+        ):
             with self.subTest(pushed=pushed):
                 server = self.serve()
 
@@ -248,7 +259,7 @@ class CliTest(unittest.TestCase):
         self.assertIn("dist path: /dist/new-uuid/1.4.0/widget.js", result.stdout)
 
     def test_push_refuses_a_version_tag_that_cannot_be_a_url_segment(self):
-        for tag in ("../x", "a/b", "latest", ".x", "a b"):
+        for tag in ("../x", "a/b", "latest", "LATEST", ".x", "a b", "a" * 33, "1" * 41 + "z"):
             with self.subTest(tag=tag):
                 server = self.serve()
 
