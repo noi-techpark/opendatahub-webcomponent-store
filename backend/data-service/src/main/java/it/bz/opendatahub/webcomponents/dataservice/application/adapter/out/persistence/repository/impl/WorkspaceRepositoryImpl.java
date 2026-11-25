@@ -14,8 +14,11 @@ import org.springframework.stereotype.Repository;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.Paths;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 @Repository
 public class WorkspaceRepositoryImpl implements WorkspaceRepository {
@@ -38,6 +41,58 @@ public class WorkspaceRepositoryImpl implements WorkspaceRepository {
 		var localPath = Paths.get(workspaceConfiguration.getPath(), path.toString());
 
 		FileUtils.writeByteArrayToFile(localPath.toFile(), data);
+	}
+
+	@Override
+	public boolean writeDirectoryAtomically(@NonNull Path directory, @NonNull Map<String, byte[]> files) throws IOException {
+		var root = Paths.get(workspaceConfiguration.getPath()).toAbsolutePath().normalize();
+		var target = resolveBelow(root, directory.toString());
+		var parent = target.getParent();
+
+		Files.createDirectories(parent);
+		// a sibling, so the move stays on one file system; created with the default mode, the delivery service reads it
+		var staging = Files.createDirectory(parent.resolve(".publish-" + UUID.randomUUID()));
+
+		try {
+			for (var file : files.entrySet()) {
+				var path = resolveBelow(staging, file.getKey());
+
+				Files.createDirectories(path.getParent());
+				Files.write(path, file.getValue());
+			}
+
+			try {
+				Files.move(staging, target, StandardCopyOption.ATOMIC_MOVE);
+				return true;
+			} catch (IOException e) {
+				if (hasFiles(target)) {
+					return false;
+				}
+				throw e;
+			}
+		} finally {
+			FileUtils.deleteQuietly(staging.toFile());
+		}
+	}
+
+	private static Path resolveBelow(Path base, String relative) {
+		var resolved = base.resolve(relative).normalize();
+
+		if (!resolved.startsWith(base) || resolved.equals(base)) {
+			throw new IllegalArgumentException("path leaves its directory: " + relative);
+		}
+
+		return resolved;
+	}
+
+	private static boolean hasFiles(Path directory) throws IOException {
+		if (!Files.isDirectory(directory)) {
+			return false;
+		}
+
+		try (var entries = Files.list(directory)) {
+			return entries.findAny().isPresent();
+		}
 	}
 
 	@Override

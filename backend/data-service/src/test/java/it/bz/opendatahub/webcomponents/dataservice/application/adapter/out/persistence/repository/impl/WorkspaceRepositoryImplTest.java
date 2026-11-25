@@ -185,4 +185,61 @@ class WorkspaceRepositoryImplTest {
 	void listFilesReturnsNothingIfDirectoryDoesNotExist() {
 		assertThat(workspaceRepository.listFiles(Paths.get("listFilesNope"))).isEmpty();
 	}
+
+	@Test
+	@SneakyThrows(IOException.class)
+	void writeDirectoryAtomicallyCreatesTheDirectoryAndLeavesNoStagingBehind() {
+		var created = workspaceRepository.writeDirectoryAtomically(
+			Paths.get("A", "TAG", "dist"),
+			java.util.Map.of("widget.js", "one".getBytes(), "sub/chunk.js", "two".getBytes())
+		);
+
+		assertThat(created).isTrue();
+		assertThat(workspaceRepository.listFiles(Paths.get("A", "TAG", "dist"))).containsExactly("sub/chunk.js", "widget.js");
+		assertThat(new String(workspaceRepository.readFile(Paths.get("A", "TAG", "dist", "sub/chunk.js")))).isEqualTo("two");
+		assertThat(TESTDATA_PATH.resolve("A").resolve("TAG").toFile().list()).containsExactly("dist");
+	}
+
+	@Test
+	@SneakyThrows(IOException.class)
+	void writeDirectoryAtomicallyKeepsExistingFilesAndReportsIt() {
+		workspaceRepository.writeDirectoryAtomically(Paths.get("A", "TAG", "dist"), java.util.Map.of("widget.js", "one".getBytes()));
+
+		var created = workspaceRepository.writeDirectoryAtomically(Paths.get("A", "TAG", "dist"), java.util.Map.of("widget.js", "changed".getBytes()));
+
+		assertThat(created).isFalse();
+		assertThat(new String(workspaceRepository.readFile(Paths.get("A", "TAG", "dist", "widget.js")))).isEqualTo("one");
+		assertThat(TESTDATA_PATH.resolve("A").resolve("TAG").toFile().list()).containsExactly("dist");
+	}
+
+	@Test
+	@SneakyThrows(IOException.class)
+	void writeDirectoryAtomicallyReplacesAnEmptyDirectory() {
+		FileUtils.forceMkdir(TESTDATA_PATH.resolve("A").resolve("TAG").resolve("dist").toFile());
+
+		var created = workspaceRepository.writeDirectoryAtomically(Paths.get("A", "TAG", "dist"), java.util.Map.of("widget.js", "one".getBytes()));
+
+		assertThat(created).isTrue();
+		assertThat(workspaceRepository.listFiles(Paths.get("A", "TAG", "dist"))).containsExactly("widget.js");
+	}
+
+	@Test
+	void writeDirectoryAtomicallyRefusesNamesOutsideTheDirectoryAndWritesNothing() {
+		for(var name : new String[]{"../x.js", "/tmp/x.js", "a/../../x.js", ".."}) {
+			assertThatIllegalArgumentException().as(name).isThrownBy(
+				() -> workspaceRepository.writeDirectoryAtomically(Paths.get("A", "TAG", "dist"), java.util.Map.of(name, "x".getBytes()))
+			);
+		}
+
+		assertThat(workspaceRepository.getDirectorySizeInBytes(Paths.get("A"))).isZero();
+		assertThat(TESTDATA_PATH.resolve("A").resolve("TAG").toFile().list()).isEmpty();
+		assertThat(TESTDATA_PATH.resolve("x.js").toFile()).doesNotExist();
+	}
+
+	@Test
+	void writeDirectoryAtomicallyRefusesADirectoryOutsideTheWorkspace() {
+		assertThatIllegalArgumentException().isThrownBy(
+			() -> workspaceRepository.writeDirectoryAtomically(Paths.get("..", "escape"), java.util.Map.of("x.js", "x".getBytes()))
+		);
+	}
 }

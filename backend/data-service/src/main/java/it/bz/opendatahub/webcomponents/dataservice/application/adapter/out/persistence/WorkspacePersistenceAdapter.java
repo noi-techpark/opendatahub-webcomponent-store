@@ -14,6 +14,7 @@ import lombok.NonNull;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 
 @PersistenceAdapter
 public class WorkspacePersistenceAdapter implements ReadWorkspacePort, WriteWorkspacePort {
@@ -45,6 +46,15 @@ public class WorkspacePersistenceAdapter implements ReadWorkspacePort, WriteWork
 	public void writeFile(@NonNull Path path, byte[] data) {
 		try {
 			workspaceRepository.writeFile(path, data);
+		} catch (IOException e) {
+			throw new RuntimeException(e);
+		}
+	}
+
+	@Override
+	public boolean writeDirectoryAtomically(@NonNull Path directory, @NonNull Map<String, byte[]> files) {
+		try {
+			return workspaceRepository.writeDirectoryAtomically(directory, files);
 		} catch (IOException e) {
 			throw new RuntimeException(e);
 		}

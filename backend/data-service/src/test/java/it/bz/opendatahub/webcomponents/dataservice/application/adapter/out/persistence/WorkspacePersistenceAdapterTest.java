@@ -89,4 +89,16 @@ class WorkspacePersistenceAdapterTest {
 			() -> workspacePersistenceAdapter.listFiles(Paths.get("nope"))
 		);
 	}
+
+	@Test
+	@SneakyThrows(IOException.class)
+	void writeDirectoryAtomicallyDelegatesAndTurnsIoErrorsIntoRuntimeExceptions() {
+		var path = Paths.get("A", "TAG", "dist");
+		when(workspaceRepository.writeDirectoryAtomically(any(), any())).thenReturn(true).thenThrow(new IOException());
+
+		assertThat(workspacePersistenceAdapter.writeDirectoryAtomically(path, java.util.Map.of())).isTrue();
+		assertThatExceptionOfType(RuntimeException.class).isThrownBy(
+			() -> workspacePersistenceAdapter.writeDirectoryAtomically(path, java.util.Map.of())
+		);
+	}
 }

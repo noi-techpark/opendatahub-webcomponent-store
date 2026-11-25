@@ -12,6 +12,7 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import java.util.Date;
 
 import it.bz.opendatahub.webcomponents.common.testing.BeanAssert;
@@ -27,14 +28,19 @@ import it.bz.opendatahub.webcomponents.dataservice.application.port.out.WriteWeb
 import it.bz.opendatahub.webcomponents.dataservice.application.port.out.WriteWorkspacePort;
 import it.bz.opendatahub.webcomponents.common.data.struct.DistFile;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.ReplaceWebcomponentVersionUseCase;
+import it.bz.opendatahub.webcomponents.dataservice.exception.impl.BadRequestException;
 import it.bz.opendatahub.webcomponents.dataservice.exception.impl.ConflictException;
 import it.bz.opendatahub.webcomponents.dataservice.exception.impl.NotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -330,13 +336,151 @@ class WebcomponentVersionAdminServiceTest {
 	}
 
 	@Test
-	void storeDistFilesWritesAVersionThatHasNoFilesYet() {
-		when(readWorkspacePort.listFiles(Paths.get("A", "TAG", "dist"))).thenReturn(List.of());
+	void storeDistFilesWritesAVersionThatHasNoFilesYetInOneStep() {
+		var distPath = Paths.get("A", "TAG", "dist");
+		when(readWorkspacePort.listFiles(distPath)).thenReturn(List.of());
+		when(writeWorkspacePort.writeDirectoryAtomically(any(), any())).thenReturn(true);
 
 		webcomponentVersionAdminService.storeDistFiles("A", "TAG", List.of(distFile("widget.js", "one"), distFile("sub/chunk.js", "two")));
 
-		verify(writeWorkspacePort).writeFile(Paths.get("A", "TAG", "dist", "widget.js"), "one".getBytes());
-		verify(writeWorkspacePort).writeFile(Paths.get("A", "TAG", "dist", "sub/chunk.js"), "two".getBytes());
+		var written = ArgumentCaptor.forClass(Map.class);
+		verify(writeWorkspacePort).writeDirectoryAtomically(eq(distPath), written.capture());
+		assertThat(written.getValue().keySet()).containsExactlyInAnyOrder("widget.js", "sub/chunk.js");
+		verify(writeWorkspacePort, never()).writeFile(any(), any());
+	}
+
+	@Test
+	void storeDistFilesWipesTheFilesIfTheTransactionDoesNotCommit() {
+		var distPath = Paths.get("A", "TAG", "dist");
+		when(readWorkspacePort.listFiles(distPath)).thenReturn(List.of());
+		when(writeWorkspacePort.writeDirectoryAtomically(any(), any())).thenReturn(true);
+
+		TransactionSynchronizationManager.initSynchronization();
+		try {
+			webcomponentVersionAdminService.storeDistFiles("A", "TAG", List.of(distFile("widget.js", "one")));
+
+			TransactionSynchronizationManager.getSynchronizations().forEach(s -> s.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
+		} finally {
+			TransactionSynchronizationManager.clearSynchronization();
+		}
+
+		verify(writeWorkspacePort).wipe(distPath);
+	}
+
+	@Test
+	void storeDistFilesKeepsTheFilesOnceTheTransactionCommitted() {
+		var distPath = Paths.get("A", "TAG", "dist");
+		when(readWorkspacePort.listFiles(distPath)).thenReturn(List.of());
+		when(writeWorkspacePort.writeDirectoryAtomically(any(), any())).thenReturn(true);
+
+		TransactionSynchronizationManager.initSynchronization();
+		try {
+			webcomponentVersionAdminService.storeDistFiles("A", "TAG", List.of(distFile("widget.js", "one")));
+
+			TransactionSynchronizationManager.getSynchronizations().forEach(s -> s.afterCompletion(TransactionSynchronization.STATUS_COMMITTED));
+		} finally {
+			TransactionSynchronizationManager.clearSynchronization();
+		}
+
+		verify(writeWorkspacePort, never()).wipe(any());
+	}
+
+	@Test
+	void storeDistFilesLosingARaceAcceptsIdenticalFilesAndNeverWipesThem() {
+		var distPath = Paths.get("A", "TAG", "dist");
+		when(readWorkspacePort.listFiles(distPath)).thenReturn(List.of()).thenReturn(List.of("widget.js"));
+		when(readWorkspacePort.readFile(distPath.resolve("widget.js"))).thenReturn("one".getBytes());
+		when(writeWorkspacePort.writeDirectoryAtomically(any(), any())).thenReturn(false);
+
+		TransactionSynchronizationManager.initSynchronization();
+		try {
+			assertThatCode(
+				() -> webcomponentVersionAdminService.storeDistFiles("A", "TAG", List.of(distFile("widget.js", "one")))
+			).doesNotThrowAnyException();
+
+			assertThat(TransactionSynchronizationManager.getSynchronizations()).isEmpty();
+		} finally {
+			TransactionSynchronizationManager.clearSynchronization();
+		}
+	}
+
+	@Test
+	void storeDistFilesLosingARaceRefusesDifferentFiles() {
+		var distPath = Paths.get("A", "TAG", "dist");
+		when(readWorkspacePort.listFiles(distPath)).thenReturn(List.of()).thenReturn(List.of("widget.js"));
+		when(readWorkspacePort.readFile(distPath.resolve("widget.js"))).thenReturn("other".getBytes());
+		when(writeWorkspacePort.writeDirectoryAtomically(any(), any())).thenReturn(false);
+
+		assertThatExceptionOfType(ConflictException.class).isThrownBy(
+			() -> webcomponentVersionAdminService.storeDistFiles("A", "TAG", List.of(distFile("widget.js", "one")))
+		);
+	}
+
+	@Test
+	void storeDistFilesRefusesNamesThatLeaveTheDistDirectory() {
+		for(var name : new String[]{"../x.js", "a/../../x.js", "/etc/passwd", "a//b.js", "./a.js", "a/./b.js", "..", ".", "", "a\\b.js", "sub/", "a\0b.js"}) {
+			assertThatExceptionOfType(BadRequestException.class)
+				.as(name)
+				.isThrownBy(() -> webcomponentVersionAdminService.storeDistFiles("A", "TAG", List.of(distFile(name, "x"))));
+		}
+
+		assertThatExceptionOfType(BadRequestException.class).isThrownBy(
+			() -> webcomponentVersionAdminService.storeDistFiles("A", "TAG", List.of(distFile(null, "x")))
+		);
+
+		verify(writeWorkspacePort, never()).writeDirectoryAtomically(any(), any());
+		verify(writeWorkspacePort, never()).writeFile(any(), any());
+	}
+
+	@Test
+	void storeDistFilesRefusesTheSameNameTwice() {
+		assertThatExceptionOfType(BadRequestException.class).isThrownBy(
+			() -> webcomponentVersionAdminService.storeDistFiles("A", "TAG", List.of(distFile("a.js", "1"), distFile("a.js", "2")))
+		);
+	}
+
+	@Test
+	void versionTagsMustBeSafeShortAndNotLatest() {
+		for(var good : new String[]{"1", "1.4.0", "abcdef12", "v1_2-3", "A".repeat(32)}) {
+			assertThatCode(() -> webcomponentVersionAdminService.checkVersionTag(good)).as(good).doesNotThrowAnyException();
+		}
+		for(var bad : new String[]{"", ".x", "-x", "_x", "../x", "a/b", "a b", "a\\b", "latest", "LATEST", "Latest", "A".repeat(33), "%6catest", "a%2fb", "é"}) {
+			assertThatExceptionOfType(BadRequestException.class).as(bad).isThrownBy(() -> webcomponentVersionAdminService.checkVersionTag(bad));
+		}
+		assertThatExceptionOfType(BadRequestException.class).isThrownBy(() -> webcomponentVersionAdminService.checkVersionTag(null));
+	}
+
+	@Test
+	void createRefusesAnInvalidVersionTagBeforeWritingAnything() {
+		when(readWebcomponentPort.getWebcomponentById(WEBCOMPONENT_A.getUuid())).thenReturn(WEBCOMPONENT_A);
+
+		var request = new CreateWebcomponentVersionUseCase.WebcomponentVersionCreateRequest();
+		request.setVersionTag("../../x");
+		request.setReleaseTimestamp(new Date());
+		request.setDistFiles(List.of(distFile("widget.js", "one")));
+		request.setConfiguration(new Configuration());
+
+		assertThatExceptionOfType(BadRequestException.class).isThrownBy(
+			() -> webcomponentVersionAdminService.createWebcomponentVersion(WEBCOMPONENT_A.getUuid(), request)
+		);
+
+		verify(writeWorkspacePort, never()).writeDirectoryAtomically(any(), any());
+		verify(writeWebcomponentVersionPort, never()).saveWebcomponentVersion(any());
+	}
+
+	@Test
+	void updateRefusesAnInvalidVersionTag() {
+		assertThatExceptionOfType(BadRequestException.class).isThrownBy(
+			() -> webcomponentVersionAdminService.updateWebcomponentVersion("A", "latest", new UpdateWebcomponentVersionUseCase.WebcomponentVersionUpdateRequest())
+		);
+	}
+
+	@Test
+	void pathSegmentsMayNotBeDotsOrContainSeparators() {
+		for(var bad : new String[]{"", ".", "..", "a/b", "a\\b"}) {
+			assertThatExceptionOfType(BadRequestException.class).as(bad).isThrownBy(() -> webcomponentVersionAdminService.checkPathSegment(bad));
+		}
+		assertThatCode(() -> webcomponentVersionAdminService.checkPathSegment("6f1c2d3e-aaaa-bbbb-cccc-1234567890ab")).doesNotThrowAnyException();
 	}
 
 	@Test
@@ -401,19 +545,72 @@ class WebcomponentVersionAdminServiceTest {
 		verify(writeWebcomponentVersionPort, never()).saveWebcomponentVersion(any());
 	}
 
-	@Test
-	void replaceWebcomponentVersionNeverWipesTheDistFiles() {
-		when(readWebcomponentVersionPort.getSpecificVersionOfWebcomponent(any(), any())).thenThrow(new NotFoundException(""));
-
+	private static ReplaceWebcomponentVersionUseCase.WebcomponentVersionReplaceRequest replaceRequest(String versionTag, DistFile... files) {
 		var request = new ReplaceWebcomponentVersionUseCase.WebcomponentVersionReplaceRequest();
-		request.setVersionTag("TAG");
+		request.setVersionTag(versionTag);
 		request.setReleaseTimestamp(new Date());
-		request.setDistFiles(List.of(distFile("widget.js", "one")));
+		request.setDistFiles(List.of(files));
 		request.setConfiguration(new Configuration());
+		return request;
+	}
 
-		webcomponentVersionAdminService.replaceWebcomponentVersion("A", "TAG", request);
+	@Test
+	void replaceWebcomponentVersionPublishesANewVersionAndNeverWipes() {
+		when(readWebcomponentVersionPort.getSpecificVersionOfWebcomponent(any(), any())).thenThrow(new NotFoundException(""));
+		when(writeWorkspacePort.writeDirectoryAtomically(any(), any())).thenReturn(true);
+
+		webcomponentVersionAdminService.replaceWebcomponentVersion("A", "TAG", replaceRequest("TAG", distFile("widget.js", "one")));
 
 		verify(writeWorkspacePort, never()).wipe(any());
-		verify(writeWorkspacePort).writeFile(Paths.get("A", "TAG", "dist", "widget.js"), "one".getBytes());
+		var written = ArgumentCaptor.forClass(Map.class);
+		verify(writeWorkspacePort).writeDirectoryAtomically(eq(Paths.get("A", "TAG", "dist")), written.capture());
+		assertThat((byte[]) written.getValue().get("widget.js")).isEqualTo("one".getBytes());
+	}
+
+	@Test
+	void replaceWebcomponentVersionRefusesDifferentFilesOfAVersionThatHasFiles() {
+		var distPath = Paths.get("A", "TAG", "dist");
+		when(readWebcomponentVersionPort.getSpecificVersionOfWebcomponent(any(), any())).thenThrow(new NotFoundException(""));
+		when(readWorkspacePort.listFiles(distPath)).thenReturn(List.of("widget.js"));
+		when(readWorkspacePort.readFile(distPath.resolve("widget.js"))).thenReturn("one".getBytes());
+
+		assertThatExceptionOfType(ConflictException.class).isThrownBy(
+			() -> webcomponentVersionAdminService.replaceWebcomponentVersion("A", "TAG", replaceRequest("TAG", distFile("widget.js", "changed")))
+		);
+
+		verify(writeWorkspacePort, never()).wipe(any());
+		verify(writeWorkspacePort, never()).writeDirectoryAtomically(any(), any());
+		verify(writeWebcomponentVersionPort, never()).saveWebcomponentVersion(any());
+	}
+
+	@Test
+	void replaceWebcomponentVersionAcceptsIdenticalFilesOfAVersionThatHasFiles() {
+		var distPath = Paths.get("A", "TAG", "dist");
+		when(readWebcomponentVersionPort.getSpecificVersionOfWebcomponent(any(), any())).thenThrow(new NotFoundException(""));
+		when(readWorkspacePort.listFiles(distPath)).thenReturn(List.of("widget.js"));
+		when(readWorkspacePort.readFile(distPath.resolve("widget.js"))).thenReturn("one".getBytes());
+
+		webcomponentVersionAdminService.replaceWebcomponentVersion("A", "TAG", replaceRequest("TAG", distFile("widget.js", "one")));
+
+		verify(writeWorkspacePort, never()).wipe(any());
+		verify(writeWorkspacePort, never()).writeDirectoryAtomically(any(), any());
+		verify(writeWebcomponentVersionPort).saveWebcomponentVersion(any());
+	}
+
+	@Test
+	void replaceWebcomponentVersionRefusesABodyTagThatDiffersFromThePath() {
+		assertThatExceptionOfType(BadRequestException.class).isThrownBy(
+			() -> webcomponentVersionAdminService.replaceWebcomponentVersion("A", "TAG", replaceRequest("OTHER", distFile("widget.js", "one")))
+		).withMessageContaining("path");
+
+		verify(writeWorkspacePort, never()).writeDirectoryAtomically(any(), any());
+		verify(writeWebcomponentVersionPort, never()).saveWebcomponentVersion(any());
+	}
+
+	@Test
+	void replaceWebcomponentVersionRefusesAnInvalidPathTag() {
+		assertThatExceptionOfType(BadRequestException.class).isThrownBy(
+			() -> webcomponentVersionAdminService.replaceWebcomponentVersion("A", "../x", replaceRequest("../x", distFile("widget.js", "one")))
+		);
 	}
 }

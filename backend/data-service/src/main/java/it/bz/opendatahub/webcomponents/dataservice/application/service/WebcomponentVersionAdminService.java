@@ -19,11 +19,14 @@ import it.bz.opendatahub.webcomponents.dataservice.application.port.out.ReadWebc
 import it.bz.opendatahub.webcomponents.dataservice.application.port.out.ReadWorkspacePort;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.out.WriteWebcomponentVersionPort;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.out.WriteWorkspacePort;
+import it.bz.opendatahub.webcomponents.dataservice.exception.impl.BadRequestException;
 import it.bz.opendatahub.webcomponents.dataservice.exception.impl.ConflictException;
 import it.bz.opendatahub.webcomponents.dataservice.exception.impl.NotFoundException;
 import lombok.NonNull;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -32,9 +35,12 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.regex.Pattern;
 
 @Service
 public class WebcomponentVersionAdminService implements CreateWebcomponentVersionUseCase, ReplaceWebcomponentVersionUseCase, DeleteWebcomponentVersionUseCase, ScheduleWebcomponentVersionMetricsUpdateUseCase, RecalculateAllDistSizesUseCase, UpdateWebcomponentVersionUseCase, RefetchAllLighthouseMetricsUseCase {
+	private static final Pattern VERSION_TAG = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,31}");
+
 	private final ReadWebcomponentPort readWebcomponentPort;
 	private final ReadWebcomponentVersionPort readWebcomponentVersionPort;
 	private final WriteWebcomponentVersionPort writeWebcomponentVersionPort;
@@ -53,6 +59,9 @@ public class WebcomponentVersionAdminService implements CreateWebcomponentVersio
 	@Transactional
 	public WebcomponentVersion createWebcomponentVersion(@NonNull String webcomponentUuid, @NonNull WebcomponentVersionCreateRequest request) {
 		readWebcomponentPort.getWebcomponentById(webcomponentUuid); // just to throw an exception if it does not exist
+
+		checkPathSegment(webcomponentUuid);
+		checkVersionTag(request.getVersionTag());
 
 		var webcomponentVersion = createDomainObject(webcomponentUuid);
 
@@ -74,6 +83,14 @@ public class WebcomponentVersionAdminService implements CreateWebcomponentVersio
 	@Override
 	@Transactional
 	public WebcomponentVersion replaceWebcomponentVersion(@NonNull String webcomponentUuid, @NonNull String versionTag, @NonNull WebcomponentVersionReplaceRequest request) {
+		readWebcomponentPort.getWebcomponentById(webcomponentUuid);
+
+		checkPathSegment(webcomponentUuid);
+		checkVersionTag(versionTag);
+		if(!versionTag.equals(request.getVersionTag())) {
+			throw new BadRequestException("the version tag of the body must be the one of the path");
+		}
+
 		var webcomponentVersion = createDomainObject(webcomponentUuid);
 
 		ConverterUtils.copyProperties(request, webcomponentVersion);
@@ -94,6 +111,8 @@ public class WebcomponentVersionAdminService implements CreateWebcomponentVersio
 	@Override
 	@Transactional
 	public WebcomponentVersion updateWebcomponentVersion(@NonNull String webcomponentUuid, @NonNull String versionTag, @NonNull WebcomponentVersionUpdateRequest request) {
+		checkVersionTag(versionTag);
+
 		var webcomponentVersion = readWebcomponentVersionPort.getSpecificVersionOfWebcomponent(webcomponentUuid, versionTag);
 
 		ConverterUtils.copyProperties(request, webcomponentVersion);
@@ -171,26 +190,51 @@ public class WebcomponentVersionAdminService implements CreateWebcomponentVersio
 	/**
 	 * The dist files of a version are served with a one year immutable cache lifetime and pinned by
 	 * integrity hashes, so once a version has files they never change: the same files are kept as they
-	 * are, different ones are refused.
+	 * are, different ones are refused. New files appear in one atomic step and are removed again if the
+	 * surrounding transaction does not commit. Only a crash between the two leaves files without a
+	 * database row: pushing the same files again succeeds, a rebuilt artefact needs
+	 * {@code <workspace>/<uuid>/<version>} deleted first.
 	 */
 	void storeDistFiles(String webcomponentUuid, String versionTag, List<DistFile> distFiles) {
 		var distPath = Paths.get(webcomponentUuid, versionTag, "dist");
 		var payloads = new TreeMap<String, byte[]>();
 
 		for(var file : distFiles) {
-			payloads.put(file.getFileName(), Base64.getDecoder().decode(file.getFileDataBase64()));
+			var fileName = checkedFileName(distPath, file.getFileName());
+
+			if(payloads.put(fileName, Base64.getDecoder().decode(file.getFileDataBase64())) != null) {
+				throw new BadRequestException("dist file listed twice: " + fileName);
+			}
 		}
 
 		var existing = readWorkspacePort.listFiles(distPath);
 
-		if(!existing.isEmpty()) {
-			if(!isStored(distPath, existing, payloads)) {
-				throw new ConflictException("version " + versionTag + " of webcomponent " + webcomponentUuid + " already has different dist files, published versions are immutable: push a new version tag");
+		if(existing.isEmpty() && !payloads.isEmpty()) {
+			if(writeWorkspacePort.writeDirectoryAtomically(distPath, payloads)) {
+				wipeIfTransactionDoesNotCommit(distPath);
+				return;
 			}
+			existing = readWorkspacePort.listFiles(distPath);
+		}
+
+		if(!existing.isEmpty() && !isStored(distPath, existing, payloads)) {
+			throw new ConflictException("version " + versionTag + " of webcomponent " + webcomponentUuid + " already has different dist files, published versions are immutable: push a new version tag");
+		}
+	}
+
+	private void wipeIfTransactionDoesNotCommit(Path distPath) {
+		if(!TransactionSynchronizationManager.isSynchronizationActive()) {
 			return;
 		}
 
-		payloads.forEach((fileName, payload) -> writeWorkspacePort.writeFile(distPath.resolve(fileName), payload));
+		TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+			@Override
+			public void afterCompletion(int status) {
+				if(status != STATUS_COMMITTED) {
+					writeWorkspacePort.wipe(distPath);
+				}
+			}
+		});
 	}
 
 	private boolean isStored(Path distPath, List<String> existing, Map<String, byte[]> payloads) {
@@ -201,5 +245,31 @@ public class WebcomponentVersionAdminService implements CreateWebcomponentVersio
 		return payloads.entrySet().stream().allMatch(
 			entry -> Arrays.equals(readWorkspacePort.readFile(distPath.resolve(entry.getKey())), entry.getValue())
 		);
+	}
+
+	// the version tag becomes a directory and a URL segment of the delivery service, "latest" is its alias
+	void checkVersionTag(String versionTag) {
+		if(versionTag == null || !VERSION_TAG.matcher(versionTag).matches() || "latest".equalsIgnoreCase(versionTag)) {
+			throw new BadRequestException("invalid version tag, it must match [A-Za-z0-9][A-Za-z0-9._-]{0,31} and must not be 'latest'");
+		}
+	}
+
+	void checkPathSegment(String segment) {
+		if(segment.isEmpty() || segment.equals(".") || segment.equals("..") || segment.contains("/") || segment.contains("\\") || segment.indexOf('\0') >= 0) {
+			throw new BadRequestException("invalid webcomponent id");
+		}
+	}
+
+	private static String checkedFileName(Path distPath, String fileName) {
+		if(fileName != null && !fileName.isEmpty() && !fileName.startsWith("/") && !fileName.contains("\\") && fileName.indexOf('\0') < 0
+			&& Arrays.stream(fileName.split("/", -1)).noneMatch(segment -> segment.isEmpty() || segment.equals(".") || segment.equals(".."))) {
+			var resolved = distPath.resolve(fileName).normalize();
+
+			if(resolved.startsWith(distPath) && !resolved.equals(distPath)) {
+				return fileName;
+			}
+		}
+
+		throw new BadRequestException("invalid dist file name: " + fileName);
 	}
 }
