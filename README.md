@@ -49,6 +49,20 @@ To stop and delete everything:
 - `docker-compose stop`
 - in case you want to delete your test do `[sudo] rm -f workspace` and `docker-compose rm -f -v`
 
+## Local store in the Open Data Hub local ecosystem
+
+`opendatahub-platform` runs the store's data service and delivery service next to Keycloak, IAM and
+the apps, on a database of their own, at `http://webcomponents.localhost:8800` (its `docker-compose.yml`
+builds `backend/` with `data-service/infrastructure/docker/Dockerfile-local-wcs` and
+`delivery-service/infrastructure/docker/Dockerfile-local-wcs`). The API validates the tokens of the realm
+`noi` served as `http://auth.localhost:8800/auth/` (`KEYCLOAK_URL`, `KEYCLOAK_REALM`) and `/dist` is
+open to any origin. A hidden widget is pushed with the CLI image built from `webcompstore-cli/docker/Dockerfile`
+on the same Docker network (`API_URL_TEST=http://wcstore-api:5001/`, a client credentials client of the
+realm as `KEYCLOAK_CLIENT_ID_TEST`); a version tag derived from the file's hash lets the same build be
+pushed once and found again, since a published version never changes. The platform's `make map-element`
+does all of it and reads the widget's id from `GET /webcomponent/<short name>`, which also serves hidden
+widgets.
+
 ## REUSE
 
 This project is [REUSE](https://reuse.software) compliant, more information about the usage of REUSE in NOI Techpark repositories can be found [here](https://github.com/noi-techpark/opendatahub-docs/wiki/Guidelines-for-developers-and-licenses).
