@@ -26,7 +26,12 @@ public class WorkspaceRepositoryImpl implements WorkspaceRepository {
 
     @Override
     public byte[] readFile(Path path) {
-        Path localPath = Paths.get(workspaceConfiguration.getPath(), path.toString());
+        Path root = Paths.get(workspaceConfiguration.getPath()).toAbsolutePath().normalize();
+        Path localPath = root.resolve(path.toString()).normalize();
+
+        if (!localPath.startsWith(root)) {
+            throw new NotFoundException("requested file is unavailable");
+        }
 
         try {
             return FileUtils.readFileToByteArray(localPath.toFile());

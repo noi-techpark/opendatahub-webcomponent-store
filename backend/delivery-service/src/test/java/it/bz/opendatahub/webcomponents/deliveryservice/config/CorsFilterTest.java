@@ -16,6 +16,12 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 class CorsFilterTest {
+	private static MockHttpServletRequest request(String method, String requestUri, String servletPath) {
+		var request = new MockHttpServletRequest(method, requestUri);
+		request.setServletPath(servletPath);
+		return request;
+	}
+
 	private static final String FRONTEND = "https://webcomponents.opendatahub.com";
 
 	private CorsFilter filter;
@@ -29,7 +35,7 @@ class CorsFilterTest {
 
 	@Test
 	void distIsOpenToAnyOriginWithoutCredentials() throws Exception {
-		var request = new MockHttpServletRequest("GET", "/dist/my-widget/abc12345/widget.js");
+		var request = request("GET", "/dist/my-widget/abc12345/widget.js", "/dist/my-widget/abc12345/widget.js");
 		var response = new MockHttpServletResponse();
 
 		filter.doFilter(request, response, chain);
@@ -41,7 +47,7 @@ class CorsFilterTest {
 
 	@Test
 	void distPreflightIsAnsweredWithoutReachingTheChain() throws Exception {
-		var request = new MockHttpServletRequest("OPTIONS", "/dist/my-widget/latest/widget.js");
+		var request = request("OPTIONS", "/dist/my-widget/latest/widget.js", "/dist/my-widget/latest/widget.js");
 		var response = new MockHttpServletResponse();
 
 		filter.doFilter(request, response, chain);
@@ -55,7 +61,7 @@ class CorsFilterTest {
 
 	@Test
 	void distBehindAContextPathIsStillOpen() throws Exception {
-		var request = new MockHttpServletRequest("GET", "/cdn/dist/my-widget/widget.js");
+		var request = request("GET", "/cdn/dist/my-widget/widget.js", "/dist/my-widget/widget.js");
 		request.setContextPath("/cdn");
 		var response = new MockHttpServletResponse();
 
@@ -67,7 +73,7 @@ class CorsFilterTest {
 
 	@Test
 	void otherRoutesKeepTheFrontendOriginWithCredentials() throws Exception {
-		var request = new MockHttpServletRequest("GET", "/swagger-ui.html");
+		var request = request("GET", "/swagger-ui.html", "/swagger-ui.html");
 		var response = new MockHttpServletResponse();
 
 		filter.doFilter(request, response, chain);
@@ -80,10 +86,38 @@ class CorsFilterTest {
 
 	@Test
 	void aPathThatOnlyStartsLikeDistIsNotOpen() throws Exception {
-		var request = new MockHttpServletRequest("GET", "/distribution/x");
+		var request = request("GET", "/distribution/x", "/distribution/x");
 		var response = new MockHttpServletResponse();
 
 		filter.doFilter(request, response, chain);
+
+		assertThat(response.getHeader("Access-Control-Allow-Origin")).isEqualTo(FRONTEND);
+		assertThat(response.getHeader("Access-Control-Allow-Credentials")).isEqualTo("true");
+	}
+
+	@Test
+	void theCorsBranchFollowsTheDecodedPathTheRoutesMatchOn() throws Exception {
+		var spellings = new String[][]{
+			{"/dist;x=1/my-widget/widget.js", "/dist/my-widget/widget.js"},
+			{"/%64ist/my-widget/widget.js", "/dist/my-widget/widget.js"},
+			{"/dist/my-widget;jsessionid=1/widget.js", "/dist/my-widget/widget.js"},
+		};
+
+		for (var spelling : spellings) {
+			var response = new MockHttpServletResponse();
+
+			filter.doFilter(request("GET", spelling[0], spelling[1]), response, chain);
+
+			assertThat(response.getHeader("Access-Control-Allow-Origin")).as(spelling[0]).isEqualTo("*");
+			assertThat(response.getHeader("Access-Control-Allow-Credentials")).as(spelling[0]).isNull();
+		}
+	}
+
+	@Test
+	void aRawUriThatLooksLikeDistButRoutesElsewhereKeepsTheCredentialsBranch() throws Exception {
+		var response = new MockHttpServletResponse();
+
+		filter.doFilter(request("GET", "/dist/../admin", "/admin"), response, chain);
 
 		assertThat(response.getHeader("Access-Control-Allow-Origin")).isEqualTo(FRONTEND);
 		assertThat(response.getHeader("Access-Control-Allow-Credentials")).isEqualTo("true");

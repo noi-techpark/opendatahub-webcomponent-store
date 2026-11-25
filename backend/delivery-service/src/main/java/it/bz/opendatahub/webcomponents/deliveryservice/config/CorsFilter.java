@@ -77,7 +77,8 @@ public class CorsFilter implements Filter {
     }
 
     private static boolean isDistRequest(HttpServletRequest request) {
-        String path = request.getRequestURI().substring(request.getContextPath().length());
+        // the container's decoded path without parameters, the one the routes are matched on
+        String path = request.getServletPath() + (request.getPathInfo() == null ? "" : request.getPathInfo());
         return path.startsWith(DIST_PREFIX);
     }
 

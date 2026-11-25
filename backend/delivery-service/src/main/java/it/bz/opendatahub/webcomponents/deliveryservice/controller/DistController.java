@@ -24,6 +24,8 @@ public class DistController {
     // "latest" and unversioned paths move with every release
     static final String CACHE_LATEST = "public, max-age=300, must-revalidate";
 
+    private static final String LATEST = "latest";
+
     private final DistService distService;
 
     @Autowired
@@ -46,6 +48,11 @@ public class DistController {
     public ResponseEntity<byte[]> getDistVersioned(@PathVariable String webcomponentId,
                                                    @PathVariable String version,
                                                    @PathVariable String file) {
+
+        // the route for "latest" can be bypassed by an encoded spelling, which must not get the immutable lifetime
+        if (LATEST.equalsIgnoreCase(version)) {
+            return getDistLatest(webcomponentId, file);
+        }
 
         DistFile distFile = getDist(webcomponentId, file, version);
 

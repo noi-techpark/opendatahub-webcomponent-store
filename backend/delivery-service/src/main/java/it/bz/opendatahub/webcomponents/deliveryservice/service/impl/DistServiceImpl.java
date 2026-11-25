@@ -5,6 +5,7 @@
 package it.bz.opendatahub.webcomponents.deliveryservice.service.impl;
 
 import it.bz.opendatahub.webcomponents.deliveryservice.data.DistFile;
+import it.bz.opendatahub.webcomponents.deliveryservice.exception.impl.NotFoundException;
 import it.bz.opendatahub.webcomponents.deliveryservice.repository.WebcomponentRepository;
 import it.bz.opendatahub.webcomponents.deliveryservice.repository.WorkspaceRepository;
 import it.bz.opendatahub.webcomponents.deliveryservice.service.DistService;
@@ -33,6 +34,12 @@ public class DistServiceImpl implements DistService {
 
     @Override
     public DistFile getDistFile(String webcomponentId, String file, String version) {
+        checkSegment(webcomponentId);
+        checkSegment(file);
+        if (version != null) {
+            checkSegment(version);
+        }
+
         if (version == null) {
             version = webcomponentRepository.getLatestVersionOfWebcomponent(webcomponentId);
         }
@@ -46,6 +53,14 @@ public class DistServiceImpl implements DistService {
         return DistFile.of(file, mimetype, data);
     }
 
+    // path variables arrive decoded, so "%2e%2e" is ".." here
+    private static void checkSegment(String segment) {
+        if (segment.isEmpty() || segment.equals(".") || segment.equals("..")
+                || segment.indexOf('/') >= 0 || segment.indexOf('\\') >= 0 || segment.indexOf('\0') >= 0) {
+            throw new NotFoundException("requested file is unavailable");
+        }
+    }
+
     private String detectMimetype(String filename) {
         String lower = filename.toLowerCase(Locale.ROOT);
         // the platform's mime table disagrees on these (application/javascript, no charset), and nosniff makes a wrong type fatal
@@ -55,15 +70,21 @@ public class DistServiceImpl implements DistService {
         if (lower.endsWith(".css")) {
             return "text/css; charset=utf-8";
         }
+        if (lower.endsWith(".json") || lower.endsWith(".map")) {
+            return "application/json; charset=utf-8";
+        }
+        if (lower.endsWith(".wasm")) {
+            return "application/wasm";
+        }
+        if (lower.endsWith(".svg")) {
+            return "image/svg+xml";
+        }
         Path path = new File(filename).toPath();
         try {
             String result = Files.probeContentType(path);
             if (result == null) {
                 String result2 = URLConnection.guessContentTypeFromName(filename);
                 if (result2 == null) {
-                    if (filename.endsWith(".svg")) {
-                        return "image/svg+xml";
-                    }
                     return "text/javascript";
                 }
 
