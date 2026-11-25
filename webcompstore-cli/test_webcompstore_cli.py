@@ -47,11 +47,12 @@ MANIFEST = {
 
 
 class RecordingServer:
-    def __init__(self, admin_list, public_list, admin_status):
+    def __init__(self, admin_list, public_list, admin_status, version_status=200):
         self.requests = []
         self.admin_list = admin_list
         self.public_list = public_list
         self.admin_status = admin_status
+        self.version_status = version_status
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -69,6 +70,9 @@ class RecordingServer:
                     payload = {"content": outer.public_list}
                 elif self.command == "POST" and self.path == "/admin/webcomponent":
                     payload = {"uuid": "new-uuid"}
+                elif self.command in ("POST", "PUT") and outer.is_version_path(self.command, self.path):
+                    status = outer.version_status
+                    payload = {"message": "version is already published"} if status == 409 else {}
                 else:
                     payload = {}
 
@@ -87,6 +91,11 @@ class RecordingServer:
         self.httpd = HTTPServer(("127.0.0.1", 0), Handler)
         self.url = "http://127.0.0.1:%d/" % self.httpd.server_address[1]
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+
+    @staticmethod
+    def is_version_path(method, path):
+        segments = path.strip("/").split("/")
+        return segments[:2] == ["admin", "webcomponent"] and len(segments) == (3 if method == "POST" else 4)
 
     def close(self):
         self.httpd.shutdown()
@@ -108,8 +117,8 @@ class CliTest(unittest.TestCase):
         (self.workdir / "dist" / "widget.js").write_text("console.log(1)")
         (self.workdir / "wcs-logo.png").write_bytes(b"\x89PNG")
 
-    def serve(self, admin_list=None, public_list=None, admin_status=200):
-        server = RecordingServer(admin_list or [], public_list or [], admin_status)
+    def serve(self, admin_list=None, public_list=None, admin_status=200, version_status=200):
+        server = RecordingServer(admin_list or [], public_list or [], admin_status, version_status)
         self.addCleanup(server.close)
         return server
 
@@ -219,6 +228,52 @@ class CliTest(unittest.TestCase):
                 self.assertIn("Could not list webcomponents", result.stdout)
                 self.assertIn(str(status), result.stdout)
                 self.assertEqual(server.calls("POST") + server.calls("PUT"), [])
+
+    def test_push_keeps_a_release_version_and_shortens_a_git_sha(self):
+        for pushed, expected in (("1.4.0", "1.4.0"), ("2025.11.1", "2025.11.1"), ("abcdef123456", "abcdef12"), ("a" * 40, "aaaaaaaa")):
+            with self.subTest(pushed=pushed):
+                server = self.serve()
+
+                result = self.run_cli(server, "--push", pushed, manifest=MANIFEST)
+
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(server.calls("POST")[1][1], "/admin/webcomponent/new-uuid")
+                self.assertEqual(server.calls("POST")[1][3]["versionTag"], expected)
+
+    def test_push_prints_the_dist_path_the_console_pins(self):
+        server = self.serve()
+
+        result = self.run_cli(server, "--push", "1.4.0", manifest=MANIFEST)
+
+        self.assertIn("dist path: /dist/new-uuid/1.4.0/widget.js", result.stdout)
+
+    def test_push_refuses_a_version_tag_that_cannot_be_a_url_segment(self):
+        for tag in ("../x", "a/b", "latest", ".x", "a b"):
+            with self.subTest(tag=tag):
+                server = self.serve()
+
+                result = self.run_cli(server, "--push", tag, manifest=MANIFEST)
+
+                self.assertEqual(result.returncode, 9)
+                self.assertEqual(server.requests, [])
+
+    def test_push_explains_a_version_that_is_already_published(self):
+        existing = {"uuid": "existing-uuid", "repositoryUrl": MANIFEST["repositoryUrl"]}
+        server = self.serve(admin_list=[existing], version_status=409)
+
+        result = self.run_cli(server, "--push", "1.4.0", manifest=MANIFEST)
+
+        self.assertEqual(result.returncode, 3)
+        self.assertIn("immutable", result.stdout)
+        self.assertIn("push a new version tag", result.stdout)
+
+    def test_first_push_explains_a_version_that_is_already_published(self):
+        server = self.serve(version_status=409)
+
+        result = self.run_cli(server, "--push", "1.4.0", manifest=MANIFEST)
+
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("immutable", result.stdout)
 
 
 if __name__ == "__main__":

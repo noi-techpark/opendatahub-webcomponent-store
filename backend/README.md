@@ -24,6 +24,7 @@ Web component store for OpenDataHub.
   - [General Usage](#general-usage)
     - [Adding a webcomponent](#adding-a-webcomponent)
     - [wcs-manifest.json](#wcs-manifestjson)
+    - [Publishing a hidden curated widget](#publishing-a-hidden-curated-widget)
   - [Docker environment](#docker-environment)
     - [Installation](#installation)
     - [Start and stop the containers](#start-and-stop-the-containers)
@@ -173,6 +174,23 @@ contact your administrator on how to obtain these
 delivery-service will expose api for retrieving the dist files needed to embed
 webcomponents. it will also expose a swagger-ui (/swagger-ui.html)
 
+`GET` and `HEAD` `/dist/{uuid}/{version}/{file}` serve one file of one version.
+`/dist/{uuid}/latest/{file}` and `/dist/{uuid}/{file}` serve the file of the
+newest version. All `/dist/**` responses carry:
+
+| Header | Value |
+|---|---|
+| `Access-Control-Allow-Origin` | `*`, and no `Access-Control-Allow-Credentials`: the files are public, `<script type="module" crossorigin="anonymous">` loads them. Every other route keeps answering with the store frontend's origin and credentials. |
+| `Cache-Control` | `public, max-age=31536000, immutable` for `/{uuid}/{version}/{file}`; `public, max-age=300, must-revalidate` for `latest` and unversioned paths |
+| `Content-Type` | `text/javascript; charset=utf-8` for `.js` and `.mjs`, `text/css; charset=utf-8` for `.css`, otherwise detected from the file name |
+| `X-Content-Type-Options` | `nosniff` |
+| `Cross-Origin-Resource-Policy` | `cross-origin` |
+| `ETag` | weak (`W/"..."`, a SHA-256 of the file's bytes), `If-None-Match` answers `304`. Weak on purpose: Tomcat does not compress responses with a strong ETag. |
+
+The one year `immutable` lifetime is only safe because the bytes of a published
+version never change: the data-service refuses a push of an existing
+`{uuid, version}` (see below).
+
 ## General Usage
 
 ### Adding a webcomponent
@@ -268,6 +286,13 @@ without a push through `PATCH /admin/webcomponent/{uuid}/hidden`.
 needs the bearer token; it accepts `searchTerm`, `tags`, `pageNumber` and
 `pageSize` like the public list.
 
+Versions are immutable. Creating a version that already exists answers `409`.
+A version whose `dist` files already exist on disk (for instance a version that
+was deleted and is pushed again, or a push that failed after writing its files)
+is only accepted when the pushed files are byte for byte the stored ones, they
+are then kept as they are; any other set or content answers `409` and nothing is
+written. A fixed widget is a new version.
+
 The configuration section of the manifest is needed for the configurator to know what options to include.
 ```
 "configuration": {
@@ -360,6 +385,35 @@ The configuration section of the manifest is needed for the configurator to know
     ]
   }
 ```
+
+### Publishing a hidden curated widget
+
+A widget that a host application (the console) loads by URL and that should not
+show up in the store:
+
+1. In the widget repository `wcs-manifest.json` has `"hidden": true` and lists
+   the built files in `dist.files` (an ES module, e.g. `widget.js`).
+2. Push one version per release, a release version or a commit sha:
+   `python3 webcompstore-cli.py --push 1.4.0`. A published version cannot be
+   pushed again, a fix is `1.4.1`. The CLI prints the dist path of every file.
+3. The host pins the exact version, never `latest`, and the file's hash:
+
+   ```html
+   <script type="module"
+           integrity="sha384-..."
+           crossorigin="anonymous"
+           src="https://<cdn>/dist/<webcomponent uuid>/1.4.0/widget.js"></script>
+   ```
+
+   `<webcomponent uuid>` is the `uuid` of `GET /admin/webcomponent` (the CLI prints it
+   in the dist path); `<cdn>` is the delivery-service host.
+4. The `integrity` value is computed from the file that was pushed:
+
+   ```bash
+   echo "sha384-$(openssl dgst -sha384 -binary dist/widget.js | openssl base64 -A)"
+   ```
+
+   It stays valid for that version forever, because the bytes cannot change.
 
 ## Docker environment
 

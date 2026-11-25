@@ -9,6 +9,7 @@ import base64
 from datetime import datetime
 import copy
 import os
+import re
 from keycloak import KeycloakOpenID
 
 VERSION = 0.1
@@ -50,6 +51,27 @@ def get_token():
                                      verify=True)
 
     return keycloak_openid.token("", "", "client_credentials")["access_token"]
+
+
+# a git sha is shortened, a release version like 1.4.0 is kept as it is
+def to_version_tag(value):
+    value = str(value)
+    if re.fullmatch(r"[0-9a-f]{9,64}", value):
+        return value[0:8]
+    return value
+
+
+def check_version_tag(version_tag):
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", version_tag) or version_tag == "latest":
+        print("Version tag '" + version_tag + "' is not usable: it ends up in the dist URL, so it may only contain letters, digits, '.', '_' and '-', and must not be 'latest'.")
+        exit(9)
+
+
+def exit_on_version_error(response, version_tag, code):
+    print("Error message", response.text)
+    if response.status_code == 409:
+        print("Version " + version_tag + " is already published. Published versions are immutable (their files are cached for a year and pinned by integrity hashes): push a new version tag.")
+    exit(code)
 
 
 def get_file_as_base64(file_path):
@@ -155,8 +177,7 @@ def post_version(token, uuid, wcs_manifest, dist_files, version_tag):
     print("POST " + url)
     print("Status Code", response.status_code)
     if response.status_code != 200:
-        print("Error message", response.text)
-        exit(2)
+        exit_on_version_error(response, version_tag, 2)
     # print("JSON Response ", response.json())
 
 def put_webcomp(token, uuid, wcs_manifest):
@@ -196,8 +217,7 @@ def put_version(token, uuid, wcs_manifest, dist_files, version_tag):
     print("PUT " + url)
     print("Status Code", response.status_code)
     if response.status_code != 200:
-        print("Error message", response.text)
-        exit(3)
+        exit_on_version_error(response, version_tag, 3)
 
 
 def find_webcomp(token, repository_url):
@@ -268,7 +288,7 @@ if __name__ == '__main__':
     parser.add_argument(
         '-y', '--yes', help="Don't ask for confirmation on critical actions like deleting.", action="store_true")
     parser.add_argument('--push', metavar='VERSION_TAG',
-                        help="Push a webcomponent to the store with the given version-tag (usually the git commit sha).")
+                        help="Push a webcomponent to the store with the given version-tag: a git commit sha (shortened to 8 characters) or a release version like 1.4.0. A published version cannot be pushed again.")
     parser.add_argument('--delete', metavar='UUID',
                         help="Deletes a webcomponent with the give uuid.")
     visibility = parser.add_mutually_exclusive_group()
@@ -324,11 +344,12 @@ if __name__ == '__main__':
             print("example: https://github.com/noi-techpark/webcomp-carsharing.git")
             exit(5)
 
+        version_tag = to_version_tag(args.push)
+        check_version_tag(version_tag)
+
         token = get_token()
 
         webcomp = find_webcomp(token, wcs_manifest["repositoryUrl"])
-
-        version_tag = str(args.push)[0:8]
 
         if webcomp == None:
             # post for first time
@@ -343,6 +364,11 @@ if __name__ == '__main__':
             put_version(
                 token, webcomp["uuid"], wcs_manifest, dist_files, version_tag)
             patch_image(token, webcomp["uuid"],image)
+            uuid = webcomp["uuid"]
+
+        # the delivery service serves them under <cdn>/dist/<uuid>/<version>/<file>
+        for dist_file in dist_files:
+            print("dist path: /dist/" + uuid + "/" + version_tag + "/" + dist_file["fileName"])
 
     if(args.lighthouse):
         lighthouse()
