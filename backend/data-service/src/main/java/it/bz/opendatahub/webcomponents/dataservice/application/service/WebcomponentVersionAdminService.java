@@ -25,9 +25,13 @@ import lombok.NonNull;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 
 @Service
 public class WebcomponentVersionAdminService implements CreateWebcomponentVersionUseCase, ReplaceWebcomponentVersionUseCase, DeleteWebcomponentVersionUseCase, ScheduleWebcomponentVersionMetricsUpdateUseCase, RecalculateAllDistSizesUseCase, UpdateWebcomponentVersionUseCase, RefetchAllLighthouseMetricsUseCase {
@@ -76,7 +80,6 @@ public class WebcomponentVersionAdminService implements CreateWebcomponentVersio
 
 		checkForDuplicates(webcomponentUuid, webcomponentVersion);
 
-		wipeDistFiles(webcomponentUuid, webcomponentVersion.getVersionTag());
 		storeDistFiles(webcomponentUuid, webcomponentVersion.getVersionTag(), request.getDistFiles());
 
 		webcomponentVersion.setDistSizeTotalKb(
@@ -161,22 +164,42 @@ public class WebcomponentVersionAdminService implements CreateWebcomponentVersio
 	void checkForDuplicates(String webcomponentUuid, WebcomponentVersion webcomponentVersion) {
 		try {
 			readWebcomponentVersionPort.getSpecificVersionOfWebcomponent(webcomponentUuid, webcomponentVersion.getVersionTag());
-			throw new ConflictException("specified version is already present");
+			throw new ConflictException("version " + webcomponentVersion.getVersionTag() + " of webcomponent " + webcomponentUuid + " is already published, published versions are immutable: push a new version tag");
 		} catch (NotFoundException ignored) {}
 	}
 
-	void wipeDistFiles(String webcomponentUuid, String versionTag) {
-		writeWorkspacePort.wipe(Paths.get(webcomponentUuid, versionTag));
+	/**
+	 * The dist files of a version are served with a one year immutable cache lifetime and pinned by
+	 * integrity hashes, so once a version has files they never change: the same files are kept as they
+	 * are, different ones are refused.
+	 */
+	void storeDistFiles(String webcomponentUuid, String versionTag, List<DistFile> distFiles) {
+		var distPath = Paths.get(webcomponentUuid, versionTag, "dist");
+		var payloads = new TreeMap<String, byte[]>();
+
+		for(var file : distFiles) {
+			payloads.put(file.getFileName(), Base64.getDecoder().decode(file.getFileDataBase64()));
+		}
+
+		var existing = readWorkspacePort.listFiles(distPath);
+
+		if(!existing.isEmpty()) {
+			if(!isStored(distPath, existing, payloads)) {
+				throw new ConflictException("version " + versionTag + " of webcomponent " + webcomponentUuid + " already has different dist files, published versions are immutable: push a new version tag");
+			}
+			return;
+		}
+
+		payloads.forEach((fileName, payload) -> writeWorkspacePort.writeFile(distPath.resolve(fileName), payload));
 	}
 
-	void storeDistFiles(String webcomponentUuid, String versionTag, List<DistFile> distFiles) {
-		for(var file : distFiles) {
-			var payload = Base64.getDecoder().decode(file.getFileDataBase64());
-
-			writeWorkspacePort.writeFile(
-				Paths.get(webcomponentUuid, versionTag, "dist", file.getFileName()),
-				payload
-			);
+	private boolean isStored(Path distPath, List<String> existing, Map<String, byte[]> payloads) {
+		if(!existing.equals(List.copyOf(payloads.keySet()))) {
+			return false;
 		}
+
+		return payloads.entrySet().stream().allMatch(
+			entry -> Arrays.equals(readWorkspacePort.readFile(distPath.resolve(entry.getKey())), entry.getValue())
+		);
 	}
 }

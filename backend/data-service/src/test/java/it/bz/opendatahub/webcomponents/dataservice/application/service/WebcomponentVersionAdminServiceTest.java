@@ -8,7 +8,10 @@ import java.time.LocalDateTime;
 
 import it.bz.opendatahub.webcomponents.common.data.struct.Configuration;
 
+import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
 import java.util.Date;
 
 import it.bz.opendatahub.webcomponents.common.testing.BeanAssert;
@@ -22,6 +25,9 @@ import it.bz.opendatahub.webcomponents.dataservice.application.port.out.ReadWebc
 import it.bz.opendatahub.webcomponents.dataservice.application.port.out.ReadWorkspacePort;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.out.WriteWebcomponentVersionPort;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.out.WriteWorkspacePort;
+import it.bz.opendatahub.webcomponents.common.data.struct.DistFile;
+import it.bz.opendatahub.webcomponents.dataservice.application.port.in.ReplaceWebcomponentVersionUseCase;
+import it.bz.opendatahub.webcomponents.dataservice.exception.impl.ConflictException;
 import it.bz.opendatahub.webcomponents.dataservice.exception.impl.NotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,6 +35,7 @@ import org.mockito.Mockito;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -313,5 +320,100 @@ class WebcomponentVersionAdminServiceTest {
 		webcomponentVersionAdminService.updateWebcomponentVersion(WEBCOMPONENT_VERSION_A.getWebcomponentUuid(), WEBCOMPONENT_VERSION_A.getVersionTag(), new UpdateWebcomponentVersionUseCase.WebcomponentVersionUpdateRequest());
 
 		verify(writeWebcomponentVersionPort, times(1)).saveWebcomponentVersion(WEBCOMPONENT_VERSION_A);
+	}
+
+	private static DistFile distFile(String name, String content) {
+		var file = new DistFile();
+		file.setFileName(name);
+		file.setFileDataBase64(Base64.getEncoder().encodeToString(content.getBytes()));
+		return file;
+	}
+
+	@Test
+	void storeDistFilesWritesAVersionThatHasNoFilesYet() {
+		when(readWorkspacePort.listFiles(Paths.get("A", "TAG", "dist"))).thenReturn(List.of());
+
+		webcomponentVersionAdminService.storeDistFiles("A", "TAG", List.of(distFile("widget.js", "one"), distFile("sub/chunk.js", "two")));
+
+		verify(writeWorkspacePort).writeFile(Paths.get("A", "TAG", "dist", "widget.js"), "one".getBytes());
+		verify(writeWorkspacePort).writeFile(Paths.get("A", "TAG", "dist", "sub/chunk.js"), "two".getBytes());
+	}
+
+	@Test
+	void storeDistFilesLeavesIdenticalFilesAsTheyAre() {
+		var distPath = Paths.get("A", "TAG", "dist");
+		when(readWorkspacePort.listFiles(distPath)).thenReturn(List.of("sub/chunk.js", "widget.js"));
+		when(readWorkspacePort.readFile(distPath.resolve("widget.js"))).thenReturn("one".getBytes());
+		when(readWorkspacePort.readFile(distPath.resolve("sub/chunk.js"))).thenReturn("two".getBytes());
+
+		assertThatCode(
+			() -> webcomponentVersionAdminService.storeDistFiles("A", "TAG", List.of(distFile("widget.js", "one"), distFile("sub/chunk.js", "two")))
+		).doesNotThrowAnyException();
+
+		verify(writeWorkspacePort, never()).writeFile(any(), any());
+	}
+
+	@Test
+	void storeDistFilesRefusesDifferentBytesForAPublishedVersion() {
+		var distPath = Paths.get("A", "TAG", "dist");
+		when(readWorkspacePort.listFiles(distPath)).thenReturn(List.of("widget.js"));
+		when(readWorkspacePort.readFile(distPath.resolve("widget.js"))).thenReturn("one".getBytes());
+
+		assertThatExceptionOfType(ConflictException.class).isThrownBy(
+			() -> webcomponentVersionAdminService.storeDistFiles("A", "TAG", List.of(distFile("widget.js", "changed")))
+		).withMessageContaining("immutable");
+
+		verify(writeWorkspacePort, never()).writeFile(any(), any());
+	}
+
+	@Test
+	void storeDistFilesRefusesAnotherSetOfFilesForAPublishedVersion() {
+		var distPath = Paths.get("A", "TAG", "dist");
+		when(readWorkspacePort.listFiles(distPath)).thenReturn(List.of("widget.js"));
+		when(readWorkspacePort.readFile(distPath.resolve("widget.js"))).thenReturn("one".getBytes());
+
+		assertThatExceptionOfType(ConflictException.class).isThrownBy(
+			() -> webcomponentVersionAdminService.storeDistFiles("A", "TAG", List.of(distFile("widget.js", "one"), distFile("extra.js", "x")))
+		);
+		assertThatExceptionOfType(ConflictException.class).isThrownBy(
+			() -> webcomponentVersionAdminService.storeDistFiles("A", "TAG", List.of())
+		);
+
+		verify(writeWorkspacePort, never()).writeFile(any(), any());
+	}
+
+	@Test
+	void createWebcomponentVersionRefusesAnExistingVersionAndWritesNothing() {
+		when(readWebcomponentPort.getWebcomponentById(WEBCOMPONENT_A.getUuid())).thenReturn(WEBCOMPONENT_A);
+		when(readWebcomponentVersionPort.getSpecificVersionOfWebcomponent(WEBCOMPONENT_A.getUuid(), "TAG")).thenReturn(WEBCOMPONENT_VERSION_A);
+
+		var request = new CreateWebcomponentVersionUseCase.WebcomponentVersionCreateRequest();
+		request.setVersionTag("TAG");
+		request.setReleaseTimestamp(new Date());
+		request.setDistFiles(List.of(distFile("widget.js", "changed")));
+		request.setConfiguration(new Configuration());
+
+		assertThatExceptionOfType(ConflictException.class).isThrownBy(
+			() -> webcomponentVersionAdminService.createWebcomponentVersion(WEBCOMPONENT_A.getUuid(), request)
+		).withMessageContaining("immutable");
+
+		verify(writeWorkspacePort, never()).writeFile(any(), any());
+		verify(writeWebcomponentVersionPort, never()).saveWebcomponentVersion(any());
+	}
+
+	@Test
+	void replaceWebcomponentVersionNeverWipesTheDistFiles() {
+		when(readWebcomponentVersionPort.getSpecificVersionOfWebcomponent(any(), any())).thenThrow(new NotFoundException(""));
+
+		var request = new ReplaceWebcomponentVersionUseCase.WebcomponentVersionReplaceRequest();
+		request.setVersionTag("TAG");
+		request.setReleaseTimestamp(new Date());
+		request.setDistFiles(List.of(distFile("widget.js", "one")));
+		request.setConfiguration(new Configuration());
+
+		webcomponentVersionAdminService.replaceWebcomponentVersion("A", "TAG", request);
+
+		verify(writeWorkspacePort, never()).wipe(any());
+		verify(writeWorkspacePort).writeFile(Paths.get("A", "TAG", "dist", "widget.js"), "one".getBytes());
 	}
 }

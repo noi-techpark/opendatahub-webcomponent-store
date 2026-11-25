@@ -168,4 +168,21 @@ class WorkspaceRepositoryImplTest {
 			() -> workspaceRepository.getDirectorySizeInBytes(Paths.get("getDirectorySizeInBytesThrowsIfPathIsAFile", "a.file"))
 		);
 	}
+
+	@Test
+	@SneakyThrows(IOException.class)
+	void listFilesReturnsSortedRelativeFilesRecursively() {
+		var dir = Paths.get(TESTDATA_PATH.toString(), "listFiles");
+
+		FileUtils.writeByteArrayToFile(dir.resolve("widget.js").toFile(), "a".getBytes());
+		FileUtils.writeByteArrayToFile(dir.resolve("chunks/b.js").toFile(), "b".getBytes());
+
+		assertThat(workspaceRepository.listFiles(Paths.get("listFiles"))).containsExactly("chunks/b.js", "widget.js");
+	}
+
+	@Test
+	@SneakyThrows(IOException.class)
+	void listFilesReturnsNothingIfDirectoryDoesNotExist() {
+		assertThat(workspaceRepository.listFiles(Paths.get("listFilesNope"))).isEmpty();
+	}
 }

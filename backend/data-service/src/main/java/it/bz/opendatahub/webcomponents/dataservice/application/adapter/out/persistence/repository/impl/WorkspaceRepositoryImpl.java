@@ -13,7 +13,9 @@ import org.springframework.stereotype.Repository;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.nio.file.Files;
 import java.nio.file.Paths;
+import java.util.List;
 
 @Repository
 public class WorkspaceRepositoryImpl implements WorkspaceRepository {
@@ -43,6 +45,23 @@ public class WorkspaceRepositoryImpl implements WorkspaceRepository {
 		var localPath = Paths.get(workspaceConfiguration.getPath(), path.toString());
 
 		FileUtils.deleteQuietly(localPath.toFile());
+	}
+
+	@Override
+	public List<String> listFiles(@NonNull Path directory) throws IOException {
+		var root = Paths.get(workspaceConfiguration.getPath(), directory.toString());
+
+		if (!Files.isDirectory(root)) {
+			return List.of();
+		}
+
+		try (var files = Files.walk(root)) {
+			return files
+				.filter(Files::isRegularFile)
+				.map(file -> root.relativize(file).toString().replace('\\', '/'))
+				.sorted()
+				.toList();
+		}
 	}
 
 	@Override

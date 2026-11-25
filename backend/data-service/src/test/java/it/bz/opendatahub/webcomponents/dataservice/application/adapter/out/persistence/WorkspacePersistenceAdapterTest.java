@@ -77,4 +77,16 @@ class WorkspacePersistenceAdapterTest {
 			)
 		);
 	}
+
+	@Test
+	@SneakyThrows(IOException.class)
+	void listFilesDoesThrowRuntimeExceptionOnError() {
+		doThrow(new IOException())
+			.when(workspaceRepository)
+			.listFiles(any());
+
+		assertThatExceptionOfType(RuntimeException.class).isThrownBy(
+			() -> workspacePersistenceAdapter.listFiles(Paths.get("nope"))
+		);
+	}
 }

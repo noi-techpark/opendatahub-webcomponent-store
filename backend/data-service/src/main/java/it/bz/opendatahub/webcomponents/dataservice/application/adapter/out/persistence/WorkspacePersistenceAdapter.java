@@ -13,6 +13,7 @@ import lombok.NonNull;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.List;
 
 @PersistenceAdapter
 public class WorkspacePersistenceAdapter implements ReadWorkspacePort, WriteWorkspacePort {
@@ -28,6 +29,15 @@ public class WorkspacePersistenceAdapter implements ReadWorkspacePort, WriteWork
 			return workspaceRepository.readFile(path);
 		} catch (IOException e) {
 			throw new NotFoundException("file not found", e);
+		}
+	}
+
+	@Override
+	public List<String> listFiles(@NonNull Path directory) {
+		try {
+			return workspaceRepository.listFiles(directory);
+		} catch (IOException e) {
+			throw new RuntimeException(e);
 		}
 	}
 

@@ -8,6 +8,7 @@ import lombok.NonNull;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.List;
 
 public interface WorkspaceRepository {
     byte[] readFile(@NonNull Path path) throws IOException;
@@ -15,6 +16,8 @@ public interface WorkspaceRepository {
     void writeFile(@NonNull Path path, byte[] data) throws IOException;
 
     void deletePath(@NonNull Path path);
+
+    List<String> listFiles(@NonNull Path directory) throws IOException;
 
     long getDirectorySizeInBytes(@NonNull Path path);
 }
