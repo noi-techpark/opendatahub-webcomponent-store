@@ -8,7 +8,16 @@ import java.time.LocalDateTime;
 
 import it.bz.opendatahub.webcomponents.common.data.struct.Configuration;
 
+import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
@@ -35,8 +44,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -350,58 +357,37 @@ class WebcomponentVersionAdminServiceTest {
 	}
 
 	@Test
-	void storeDistFilesWipesTheFilesIfTheTransactionDoesNotCommit() {
+	void storeDistFilesReportsWhetherItCreatedTheFiles() {
 		var distPath = Paths.get("A", "TAG", "dist");
 		when(readWorkspacePort.listFiles(distPath)).thenReturn(List.of());
 		when(writeWorkspacePort.writeDirectoryAtomically(any(), any())).thenReturn(true);
 
-		TransactionSynchronizationManager.initSynchronization();
-		try {
-			webcomponentVersionAdminService.storeDistFiles("A", "TAG", List.of(distFile("widget.js", "one")));
+		assertThat(webcomponentVersionAdminService.storeDistFiles("A", "TAG", List.of(distFile("widget.js", "one")))).isTrue();
 
-			TransactionSynchronizationManager.getSynchronizations().forEach(s -> s.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
-		} finally {
-			TransactionSynchronizationManager.clearSynchronization();
-		}
+		when(readWorkspacePort.listFiles(distPath)).thenReturn(List.of("widget.js"));
+		when(readWorkspacePort.readFile(distPath.resolve("widget.js"))).thenReturn("one".getBytes());
 
-		verify(writeWorkspacePort).wipe(distPath);
+		assertThat(webcomponentVersionAdminService.storeDistFiles("A", "TAG", List.of(distFile("widget.js", "one")))).isFalse();
 	}
 
 	@Test
-	void storeDistFilesKeepsTheFilesOnceTheTransactionCommitted() {
-		var distPath = Paths.get("A", "TAG", "dist");
-		when(readWorkspacePort.listFiles(distPath)).thenReturn(List.of());
-		when(writeWorkspacePort.writeDirectoryAtomically(any(), any())).thenReturn(true);
-
-		TransactionSynchronizationManager.initSynchronization();
-		try {
-			webcomponentVersionAdminService.storeDistFiles("A", "TAG", List.of(distFile("widget.js", "one")));
-
-			TransactionSynchronizationManager.getSynchronizations().forEach(s -> s.afterCompletion(TransactionSynchronization.STATUS_COMMITTED));
-		} finally {
-			TransactionSynchronizationManager.clearSynchronization();
-		}
-
-		verify(writeWorkspacePort, never()).wipe(any());
-	}
-
-	@Test
-	void storeDistFilesLosingARaceAcceptsIdenticalFilesAndNeverWipesThem() {
+	void storeDistFilesLosingARaceAcceptsIdenticalFiles() {
 		var distPath = Paths.get("A", "TAG", "dist");
 		when(readWorkspacePort.listFiles(distPath)).thenReturn(List.of()).thenReturn(List.of("widget.js"));
 		when(readWorkspacePort.readFile(distPath.resolve("widget.js"))).thenReturn("one".getBytes());
 		when(writeWorkspacePort.writeDirectoryAtomically(any(), any())).thenReturn(false);
 
-		TransactionSynchronizationManager.initSynchronization();
-		try {
-			assertThatCode(
-				() -> webcomponentVersionAdminService.storeDistFiles("A", "TAG", List.of(distFile("widget.js", "one")))
-			).doesNotThrowAnyException();
+		assertThat(webcomponentVersionAdminService.storeDistFiles("A", "TAG", List.of(distFile("widget.js", "one")))).isFalse();
+	}
 
-			assertThat(TransactionSynchronizationManager.getSynchronizations()).isEmpty();
-		} finally {
-			TransactionSynchronizationManager.clearSynchronization();
-		}
+	@Test
+	void storeDistFilesFailsLoudlyIfTheWriteSaidTheDirectoryHasFilesButItHasNone() {
+		when(readWorkspacePort.listFiles(any())).thenReturn(List.of());
+		when(writeWorkspacePort.writeDirectoryAtomically(any(), any())).thenReturn(false);
+
+		assertThatIllegalStateException().isThrownBy(
+			() -> webcomponentVersionAdminService.storeDistFiles("A", "TAG", List.of(distFile("widget.js", "one")))
+		);
 	}
 
 	@Test
@@ -469,10 +455,19 @@ class WebcomponentVersionAdminServiceTest {
 	}
 
 	@Test
-	void updateRefusesAnInvalidVersionTag() {
-		assertThatExceptionOfType(BadRequestException.class).isThrownBy(
-			() -> webcomponentVersionAdminService.updateWebcomponentVersion("A", "latest", new UpdateWebcomponentVersionUseCase.WebcomponentVersionUpdateRequest())
-		);
+	void updateStillPatchesAVersionWithALegacyTag() {
+		var legacy = new WebcomponentVersion();
+		legacy.setWebcomponentUuid("A");
+		legacy.setVersionTag("a legacy tag/with:odd chars");
+		when(readWebcomponentVersionPort.getSpecificVersionOfWebcomponent("A", legacy.getVersionTag())).thenReturn(legacy);
+
+		var request = new UpdateWebcomponentVersionUseCase.WebcomponentVersionUpdateRequest();
+		request.setReleaseTimestamp(new Date());
+		request.setConfiguration(new Configuration());
+
+		webcomponentVersionAdminService.updateWebcomponentVersion("A", legacy.getVersionTag(), request);
+
+		verify(writeWebcomponentVersionPort).saveWebcomponentVersion(legacy);
 	}
 
 	@Test
@@ -612,5 +607,171 @@ class WebcomponentVersionAdminServiceTest {
 		assertThatExceptionOfType(BadRequestException.class).isThrownBy(
 			() -> webcomponentVersionAdminService.replaceWebcomponentVersion("A", "../x", replaceRequest("../x", distFile("widget.js", "one")))
 		);
+	}
+
+	@Test
+	void createLocksTheVersionBeforeLookingForADuplicate() {
+		when(readWebcomponentPort.getWebcomponentById("A")).thenReturn(WEBCOMPONENT_A);
+		when(readWebcomponentVersionPort.getSpecificVersionOfWebcomponent(any(), any())).thenThrow(new NotFoundException(""));
+		when(writeWorkspacePort.writeDirectoryAtomically(any(), any())).thenReturn(true);
+
+		var request = new CreateWebcomponentVersionUseCase.WebcomponentVersionCreateRequest();
+		request.setVersionTag("TAG");
+		request.setReleaseTimestamp(new Date());
+		request.setDistFiles(List.of(distFile("widget.js", "one")));
+		request.setConfiguration(new Configuration());
+
+		webcomponentVersionAdminService.createWebcomponentVersion("A", request);
+
+		var order = Mockito.inOrder(writeWebcomponentVersionPort, readWebcomponentVersionPort, writeWorkspacePort);
+		order.verify(writeWebcomponentVersionPort).lockVersion("A", "TAG");
+		order.verify(readWebcomponentVersionPort).getSpecificVersionOfWebcomponent("A", "TAG");
+		order.verify(writeWorkspacePort).writeDirectoryAtomically(any(), any());
+		order.verify(writeWebcomponentVersionPort).saveWebcomponentVersion(any());
+	}
+
+	@Test
+	void replaceLocksTheVersionToo() {
+		when(readWebcomponentVersionPort.getSpecificVersionOfWebcomponent(any(), any())).thenThrow(new NotFoundException(""));
+		when(writeWorkspacePort.writeDirectoryAtomically(any(), any())).thenReturn(true);
+
+		webcomponentVersionAdminService.replaceWebcomponentVersion("A", "TAG", replaceRequest("TAG", distFile("widget.js", "one")));
+
+		verify(writeWebcomponentVersionPort).lockVersion("A", "TAG");
+	}
+
+	@Test
+	void aFailedSaveRemovesTheFilesThisCallCreated() {
+		when(readWebcomponentPort.getWebcomponentById("A")).thenReturn(WEBCOMPONENT_A);
+		when(readWebcomponentVersionPort.getSpecificVersionOfWebcomponent(any(), any())).thenThrow(new NotFoundException(""));
+		when(writeWorkspacePort.writeDirectoryAtomically(any(), any())).thenReturn(true);
+		when(writeWebcomponentVersionPort.saveWebcomponentVersion(any())).thenThrow(new IllegalStateException("db down"));
+
+		assertThatIllegalStateException().isThrownBy(
+			() -> webcomponentVersionAdminService.replaceWebcomponentVersion("A", "TAG", replaceRequest("TAG", distFile("widget.js", "one")))
+		);
+
+		verify(writeWorkspacePort).wipe(Paths.get("A", "TAG", "dist"));
+	}
+
+	@Test
+	void aFailedSaveKeepsFilesThatWerePublishedBefore() {
+		var distPath = Paths.get("A", "TAG", "dist");
+		when(readWebcomponentVersionPort.getSpecificVersionOfWebcomponent(any(), any())).thenThrow(new NotFoundException(""));
+		when(readWorkspacePort.listFiles(distPath)).thenReturn(List.of("widget.js"));
+		when(readWorkspacePort.readFile(distPath.resolve("widget.js"))).thenReturn("one".getBytes());
+		when(writeWebcomponentVersionPort.saveWebcomponentVersion(any())).thenThrow(new IllegalStateException("db down"));
+
+		assertThatIllegalStateException().isThrownBy(
+			() -> webcomponentVersionAdminService.replaceWebcomponentVersion("A", "TAG", replaceRequest("TAG", distFile("widget.js", "one")))
+		);
+
+		verify(writeWorkspacePort, never()).wipe(any());
+	}
+
+	/** Two pushes of one version against an in-memory workspace and a lock that is held until the "transaction" (the call) ends. */
+	private static class Race {
+		final Map<Path, Map<String, byte[]>> files = new ConcurrentHashMap<>();
+		final Set<String> rows = ConcurrentHashMap.newKeySet();
+		final Semaphore lock = new Semaphore(1);
+		final CountDownLatch secondWaits = new CountDownLatch(1);
+		final CountDownLatch firstHoldsTheLock = new CountDownLatch(1);
+		final AtomicInteger lockCalls = new AtomicInteger();
+		final AtomicBoolean failFirstSave = new AtomicBoolean();
+		final WebcomponentVersionAdminService service;
+
+		Race(boolean firstSaveFails) {
+			this.failFirstSave.set(firstSaveFails);
+
+			var read = Mockito.mock(ReadWorkspacePort.class);
+			var write = Mockito.mock(WriteWorkspacePort.class);
+			var versions = Mockito.mock(ReadWebcomponentVersionPort.class);
+			var versionWrites = Mockito.mock(WriteWebcomponentVersionPort.class);
+			var webcomponents = Mockito.mock(ReadWebcomponentPort.class);
+
+			when(webcomponents.getWebcomponentById(any())).thenReturn(WEBCOMPONENT_A);
+			when(versions.getSpecificVersionOfWebcomponent(any(), any())).thenAnswer(i -> {
+				if (rows.contains(i.getArgument(0) + "/" + i.getArgument(1))) {
+					return new WebcomponentVersion();
+				}
+				throw new NotFoundException("");
+			});
+			when(read.listFiles(any())).thenAnswer(i -> files.containsKey(i.getArgument(0)) ? files.get(i.getArgument(0)).keySet().stream().sorted().toList() : List.of());
+			when(read.readFile(any())).thenAnswer(i -> {
+				Path path = i.getArgument(0);
+				return files.get(path.getParent()).get(path.getFileName().toString());
+			});
+			when(write.writeDirectoryAtomically(any(), any())).thenAnswer(i -> files.putIfAbsent(i.getArgument(0), i.getArgument(1)) == null);
+			Mockito.doAnswer(i -> files.remove((Path) i.getArgument(0))).when(write).wipe(any());
+			Mockito.doAnswer(i -> {
+				if (lockCalls.incrementAndGet() == 2) {
+					secondWaits.countDown();
+				}
+				lock.acquireUninterruptibly();
+				firstHoldsTheLock.countDown();
+				return null;
+			}).when(versionWrites).lockVersion(any(), any());
+			when(versionWrites.saveWebcomponentVersion(any())).thenAnswer(i -> {
+				if (failFirstSave.compareAndSet(true, false)) {
+					assertThat(secondWaits.await(5, TimeUnit.SECONDS)).isTrue();
+					throw new IllegalStateException("flush failed");
+				}
+				WebcomponentVersion version = i.getArgument(0);
+				rows.add(version.getWebcomponentUuid() + "/" + version.getVersionTag());
+				return version;
+			});
+
+			service = new WebcomponentVersionAdminService(webcomponents, versions, versionWrites, write, read);
+		}
+
+		Throwable push() {
+			var request = new CreateWebcomponentVersionUseCase.WebcomponentVersionCreateRequest();
+			request.setVersionTag("TAG");
+			request.setReleaseTimestamp(new Date());
+			request.setDistFiles(List.of(distFile("widget.js", "one")));
+			request.setConfiguration(new Configuration());
+
+			try {
+				service.createWebcomponentVersion("A", request);
+				return null;
+			} catch (RuntimeException e) {
+				return e;
+			} finally {
+				if (lock.availablePermits() == 0) {
+					lock.release();
+				}
+			}
+		}
+	}
+
+	@Test
+	void aWinnerThatRollsBackCannotTakeTheFilesOfTheWaitingPush() throws Exception {
+		var race = new Race(true);
+		var pool = Executors.newFixedThreadPool(2);
+
+		try {
+			var first = pool.submit(race::push);
+			// the second push is started only once the first one holds the lock
+			assertThat(race.firstHoldsTheLock.await(5, TimeUnit.SECONDS)).isTrue();
+			var second = pool.submit(race::push);
+
+			assertThat(first.get(10, TimeUnit.SECONDS)).isInstanceOf(IllegalStateException.class);
+			assertThat(second.get(10, TimeUnit.SECONDS)).isNull();
+		} finally {
+			pool.shutdownNow();
+		}
+
+		assertThat(race.files.get(Paths.get("A", "TAG", "dist")).keySet()).containsExactly("widget.js");
+		assertThat(race.rows).containsExactly("A/TAG");
+	}
+
+	@Test
+	void aWinnerThatCommitsMakesTheWaitingPushAConflictAndKeepsItsFiles() throws Exception {
+		var race = new Race(false);
+
+		assertThat(race.push()).isNull();
+		assertThat(race.push()).isInstanceOf(ConflictException.class);
+
+		assertThat(race.files.get(Paths.get("A", "TAG", "dist")).keySet()).containsExactly("widget.js");
 	}
 }

@@ -242,4 +242,15 @@ class WorkspaceRepositoryImplTest {
 			() -> workspaceRepository.writeDirectoryAtomically(Paths.get("..", "escape"), java.util.Map.of("x.js", "x".getBytes()))
 		);
 	}
+
+	@Test
+	@SneakyThrows(IOException.class)
+	void writeDirectoryAtomicallyReplacesALeftoverWithoutRegularFiles() {
+		FileUtils.forceMkdir(TESTDATA_PATH.resolve("A").resolve("TAG").resolve("dist").resolve("empty-sub").toFile());
+
+		var created = workspaceRepository.writeDirectoryAtomically(Paths.get("A", "TAG", "dist"), java.util.Map.of("widget.js", "one".getBytes()));
+
+		assertThat(created).isTrue();
+		assertThat(workspaceRepository.listFiles(Paths.get("A", "TAG", "dist"))).containsExactly("widget.js");
+	}
 }

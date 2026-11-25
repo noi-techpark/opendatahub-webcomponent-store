@@ -17,6 +17,9 @@ import java.util.Optional;
 
 @Repository
 public interface WebcomponentVersionRepository extends JpaRepository<WebcomponentVersionModel, WebcomponentVersionId> {
+    @Query(value = "SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtext(?1))) AS locked", nativeQuery = true)
+    int lockUntilEndOfTransaction(String key);
+
     @Query(value = "SELECT * FROM webcomponent_version AS v WHERE v.webcomponent_uuid=?1 AND v.deleted=false ORDER BY v.release_timestamp DESC LIMIT 1", nativeQuery = true)
     Optional<WebcomponentVersionModel> findLatestVersionForWebcomponent(String webcomponentId);
 

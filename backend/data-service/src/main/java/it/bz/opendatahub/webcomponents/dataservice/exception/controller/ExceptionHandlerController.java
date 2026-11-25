@@ -70,7 +70,11 @@ public class ExceptionHandlerController {
     ResponseEntity<ErrorMessage> handleDataIntegrityViolationException(DataIntegrityViolationException ex) {
         LOGGER.error("DataIntegrityViolationException thrown, cause of: {}", ex.getMessage());
 
-        return createErrorResponse(HttpStatus.CONFLICT, new ConflictException("the version was published concurrently or already exists, published versions are immutable: push a new version tag"));
+        var message = isVersionKey(ex)
+            ? "the version already exists, published versions are immutable: push a new version tag"
+            : "the request conflicts with the stored data";
+
+        return createErrorResponse(HttpStatus.CONFLICT, new ConflictException(message));
     }
 
     @ExceptionHandler
@@ -78,6 +82,16 @@ public class ExceptionHandlerController {
         LOGGER.error("Exception thrown, cause of: {}", ex.getMessage());
 
         return createErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR, ex);
+    }
+
+    private static boolean isVersionKey(Throwable ex) {
+        for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+            var text = String.valueOf(cause.getMessage());
+            if (text.contains("webcomponent_version_pk") || text.contains("webcomponent_version_webcomponent_uuid_version_tag_uindex")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private ResponseEntity<ErrorMessage> createErrorResponse(HttpStatus httpStatus, Exception ex) {

@@ -61,6 +61,12 @@ public class WorkspaceRepositoryImpl implements WorkspaceRepository {
 				Files.write(path, file.getValue());
 			}
 
+			if (hasFiles(target)) {
+				return false;
+			}
+			// without regular files it is a leftover that a move onto a non-empty directory would trip over
+			FileUtils.deleteQuietly(target.toFile());
+
 			try {
 				Files.move(staging, target, StandardCopyOption.ATOMIC_MOVE);
 				return true;
@@ -90,8 +96,8 @@ public class WorkspaceRepositoryImpl implements WorkspaceRepository {
 			return false;
 		}
 
-		try (var entries = Files.list(directory)) {
-			return entries.findAny().isPresent();
+		try (var entries = Files.walk(directory)) {
+			return entries.anyMatch(Files::isRegularFile);
 		}
 	}
 

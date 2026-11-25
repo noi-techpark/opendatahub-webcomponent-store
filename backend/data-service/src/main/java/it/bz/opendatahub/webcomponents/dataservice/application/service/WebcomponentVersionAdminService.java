@@ -25,8 +25,6 @@ import it.bz.opendatahub.webcomponents.dataservice.exception.impl.NotFoundExcept
 import lombok.NonNull;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -67,17 +65,7 @@ public class WebcomponentVersionAdminService implements CreateWebcomponentVersio
 
 		ConverterUtils.copyProperties(request, webcomponentVersion);
 
-		checkForDuplicates(webcomponentUuid, webcomponentVersion);
-
-		storeDistFiles(webcomponentUuid, webcomponentVersion.getVersionTag(), request.getDistFiles());
-
-		webcomponentVersion.setDistSizeTotalKb(
-			(int) (readWorkspacePort.getDirectorySizeInBytes(
-							Paths.get(webcomponentUuid, webcomponentVersion.getVersionTag(), "dist")
-						) / 1024)
-		);
-
-		return writeWebcomponentVersionPort.saveWebcomponentVersion(webcomponentVersion);
+		return publish(webcomponentUuid, webcomponentVersion, request.getDistFiles());
 	}
 
 	@Override
@@ -95,24 +83,12 @@ public class WebcomponentVersionAdminService implements CreateWebcomponentVersio
 
 		ConverterUtils.copyProperties(request, webcomponentVersion);
 
-		checkForDuplicates(webcomponentUuid, webcomponentVersion);
-
-		storeDistFiles(webcomponentUuid, webcomponentVersion.getVersionTag(), request.getDistFiles());
-
-		webcomponentVersion.setDistSizeTotalKb(
-			(int) (readWorkspacePort.getDirectorySizeInBytes(
-				Paths.get(webcomponentUuid, webcomponentVersion.getVersionTag(), "dist")
-			) / 1024)
-		);
-
-		return writeWebcomponentVersionPort.saveWebcomponentVersion(webcomponentVersion);
+		return publish(webcomponentUuid, webcomponentVersion, request.getDistFiles());
 	}
 
 	@Override
 	@Transactional
 	public WebcomponentVersion updateWebcomponentVersion(@NonNull String webcomponentUuid, @NonNull String versionTag, @NonNull WebcomponentVersionUpdateRequest request) {
-		checkVersionTag(versionTag);
-
 		var webcomponentVersion = readWebcomponentVersionPort.getSpecificVersionOfWebcomponent(webcomponentUuid, versionTag);
 
 		ConverterUtils.copyProperties(request, webcomponentVersion);
@@ -188,14 +164,41 @@ public class WebcomponentVersionAdminService implements CreateWebcomponentVersio
 	}
 
 	/**
+	 * One writer at a time per version: the lock is held until the transaction ends, so a second push of
+	 * the same version waits and then finds the committed row (409) instead of racing for the files.
+	 * The files appear before the row is flushed and are removed again if it fails, still under the lock.
+	 * Only a crash in between leaves files without a row: pushing the same files again succeeds, a
+	 * rebuilt artefact needs {@code <workspace>/<uuid>/<version>} deleted first.
+	 */
+	private WebcomponentVersion publish(String webcomponentUuid, WebcomponentVersion webcomponentVersion, List<DistFile> distFiles) {
+		var versionTag = webcomponentVersion.getVersionTag();
+		var distPath = Paths.get(webcomponentUuid, versionTag, "dist");
+
+		writeWebcomponentVersionPort.lockVersion(webcomponentUuid, versionTag);
+		checkForDuplicates(webcomponentUuid, webcomponentVersion);
+
+		var created = storeDistFiles(webcomponentUuid, versionTag, distFiles);
+
+		try {
+			webcomponentVersion.setDistSizeTotalKb((int) (readWorkspacePort.getDirectorySizeInBytes(distPath) / 1024));
+
+			return writeWebcomponentVersionPort.saveWebcomponentVersion(webcomponentVersion);
+		} catch (RuntimeException e) {
+			if(created) {
+				writeWorkspacePort.wipe(distPath);
+			}
+			throw e;
+		}
+	}
+
+	/**
 	 * The dist files of a version are served with a one year immutable cache lifetime and pinned by
 	 * integrity hashes, so once a version has files they never change: the same files are kept as they
-	 * are, different ones are refused. New files appear in one atomic step and are removed again if the
-	 * surrounding transaction does not commit. Only a crash between the two leaves files without a
-	 * database row: pushing the same files again succeeds, a rebuilt artefact needs
-	 * {@code <workspace>/<uuid>/<version>} deleted first.
+	 * are, different ones are refused. New files appear in one atomic step.
+	 *
+	 * @return whether this call created the files
 	 */
-	void storeDistFiles(String webcomponentUuid, String versionTag, List<DistFile> distFiles) {
+	boolean storeDistFiles(String webcomponentUuid, String versionTag, List<DistFile> distFiles) {
 		var distPath = Paths.get(webcomponentUuid, versionTag, "dist");
 		var payloads = new TreeMap<String, byte[]>();
 
@@ -211,30 +214,20 @@ public class WebcomponentVersionAdminService implements CreateWebcomponentVersio
 
 		if(existing.isEmpty() && !payloads.isEmpty()) {
 			if(writeWorkspacePort.writeDirectoryAtomically(distPath, payloads)) {
-				wipeIfTransactionDoesNotCommit(distPath);
-				return;
+				return true;
 			}
+
 			existing = readWorkspacePort.listFiles(distPath);
+			if(existing.isEmpty()) {
+				throw new IllegalStateException("the dist directory of version " + versionTag + " of webcomponent " + webcomponentUuid + " could not be written and has no files");
+			}
 		}
 
 		if(!existing.isEmpty() && !isStored(distPath, existing, payloads)) {
 			throw new ConflictException("version " + versionTag + " of webcomponent " + webcomponentUuid + " already has different dist files, published versions are immutable: push a new version tag");
 		}
-	}
 
-	private void wipeIfTransactionDoesNotCommit(Path distPath) {
-		if(!TransactionSynchronizationManager.isSynchronizationActive()) {
-			return;
-		}
-
-		TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-			@Override
-			public void afterCompletion(int status) {
-				if(status != STATUS_COMMITTED) {
-					writeWorkspacePort.wipe(distPath);
-				}
-			}
-		});
+		return false;
 	}
 
 	private boolean isStored(Path distPath, List<String> existing, Map<String, byte[]> payloads) {

@@ -10,5 +10,8 @@ import lombok.NonNull;
 public interface WriteWebcomponentVersionPort {
 	WebcomponentVersion saveWebcomponentVersion(@NonNull WebcomponentVersion webcomponentVersion);
 
+	/** Serializes writers of one version until the end of the current transaction; a later one waits here. */
+	void lockVersion(@NonNull String webcomponentUuid, @NonNull String versionTag);
+
 	void markAllToRefetchLighthouseMetrics();
 }

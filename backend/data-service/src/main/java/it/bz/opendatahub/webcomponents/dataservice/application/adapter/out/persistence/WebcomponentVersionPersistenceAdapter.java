@@ -85,6 +85,11 @@ public class WebcomponentVersionPersistenceAdapter implements ReadWebcomponentVe
     }
 
 	@Override
+	public void lockVersion(@NonNull String webcomponentUuid, @NonNull String versionTag) {
+		webcomponentVersionRepository.lockUntilEndOfTransaction(webcomponentUuid + "/" + versionTag);
+	}
+
+	@Override
 	public WebcomponentVersion saveWebcomponentVersion(@NonNull WebcomponentVersion webcomponentVersion) {
 		var probe = webcomponentVersionRepository.findById(
 			WebcomponentVersionId.of(
@@ -102,7 +107,8 @@ public class WebcomponentVersionPersistenceAdapter implements ReadWebcomponentVe
 
 		ConverterUtils.copyProperties(webcomponentVersion, model);
 
-		model = webcomponentVersionRepository.save(model);
+		// flushed here, so a constraint violation surfaces while the caller can still undo its files
+		model = webcomponentVersionRepository.saveAndFlush(model);
 
 		return webcomponentVersionConverter.convert(model);
 	}

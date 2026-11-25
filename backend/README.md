@@ -293,13 +293,17 @@ is only accepted when the pushed files are byte for byte the stored ones, they
 are then kept as they are; any other set or content answers `409` and nothing is
 written. A fixed widget is a new version.
 
-The files of a new version appear in one atomic step (written to a sibling
-staging directory, then moved to `dist`), so the delivery service never serves a
-part of a version, and they are removed again if the database transaction does
-not commit. The one case that leaves files without a database row is a crash
-between those two steps: pushing the very same files again works, a rebuilt
-artefact needs `<workspace>/<uuid>/<version>` deleted by hand first. A duplicate
-key in the database answers `409` too.
+Pushes of one version are serialized by a PostgreSQL advisory lock
+(`pg_advisory_xact_lock`, held until the transaction ends): a second push waits
+and then gets the `409` of the committed version, or publishes itself if the
+first one failed. The files of a new version appear in one atomic step (written
+to a sibling staging directory, then moved to `dist`), so the delivery service
+never serves a part of a version, and the row is flushed right after: if that
+fails the files this request created are removed again, still under the lock.
+The one case that leaves files without a database row is a crash in between:
+pushing the very same files again works, a rebuilt artefact needs
+`<workspace>/<uuid>/<version>` deleted by hand first. A duplicate key on the
+version answers `409` too.
 
 Validation on the data-service: a version tag is `[A-Za-z0-9][A-Za-z0-9._-]{0,31}`
 and not `latest` (any case); a dist file name is a relative path without empty,
