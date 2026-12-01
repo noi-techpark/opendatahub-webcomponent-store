@@ -41,6 +41,18 @@ describe('add to console settings', () => {
     );
   });
 
+  it('allows http outside a production build', () => {
+    const env = {
+      WCS_ADD_TO_CONSOLE: 'on',
+      WCS_CONSOLE_URL: 'http://console.localhost:8800',
+      BUILD_ENVIRONMENT: 'testing',
+    };
+
+    expect(addToConsoleSettings(env).consoleUrl).toBe(
+      'http://console.localhost:8800'
+    );
+  });
+
   it.each([
     [{ WCS_ADD_TO_CONSOLE: 'on' }, /WCS_CONSOLE_URL is required/],
     [
@@ -56,6 +68,29 @@ describe('add to console settings', () => {
       /http\(s\)/,
     ],
     [{ WCS_ADD_TO_CONSOLE: 'yes' }, /must be "off" or "on"/],
+    [
+      {
+        WCS_ADD_TO_CONSOLE: 'on',
+        WCS_CONSOLE_URL: 'https://c.example.org/?a=1',
+      },
+      /query or fragment/,
+    ],
+    [
+      { WCS_ADD_TO_CONSOLE: 'on', WCS_CONSOLE_URL: 'https://c.example.org/#x' },
+      /query or fragment/,
+    ],
+    [
+      { WCS_ADD_TO_CONSOLE: 'on', WCS_CONSOLE_URL: 'https://c.example.org/?' },
+      /query or fragment/,
+    ],
+    [
+      {
+        WCS_ADD_TO_CONSOLE: 'on',
+        WCS_CONSOLE_URL: 'http://console.example.org',
+        BUILD_ENVIRONMENT: 'production',
+      },
+      /https URL in a production build/,
+    ],
   ])('fails the build for %j', (env, message) => {
     expect(() => addToConsoleSettings(env)).toThrow(message);
   });

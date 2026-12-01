@@ -1,6 +1,7 @@
 name: CI/CD frontend
 
 on: 
+  workflow_dispatch:
   push:
     paths:
       - 'frontend/**'

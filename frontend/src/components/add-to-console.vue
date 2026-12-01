@@ -21,12 +21,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     <small class="add-to-console-risk text-danger ml-2">
       Risky: third-party script
     </small>
+    <small v-if="link.error" class="add-to-console-error text-danger d-block">
+      {{ link.error }}
+    </small>
   </div>
 </template>
 
 <script>
 import {
   buildAddToConsoleUrl,
+  LinkTooLongError,
   readOptions,
   resolveVersionTag,
 } from '~/utils/console-link';
@@ -41,10 +45,10 @@ export default {
     state() {
       return this.$store.state.webcomponent;
     },
-    href() {
+    link() {
       const { webcomponent, configuration, versionTag, snippet } = this.state;
       if (!this.enabled || !webcomponent || !configuration) {
-        return '';
+        return { href: '', error: '' };
       }
 
       const version = resolveVersionTag(versionTag, webcomponent.versions);
@@ -52,20 +56,34 @@ export default {
       const options = readOptions(
         snippet,
         tagName,
-        schema.map((option) => option.key)
+        (schema || []).map((option) => option.key)
       );
       if (!version || !options) {
-        return '';
+        return { href: '', error: '' };
       }
 
-      return buildAddToConsoleUrl(this.$env.CONSOLE_URL, {
-        id: webcomponent.uuid,
-        version,
-        options,
-      });
+      try {
+        const href = buildAddToConsoleUrl(this.$env.CONSOLE_URL, {
+          id: webcomponent.uuid,
+          version,
+          options,
+        });
+        return { href, error: '' };
+      } catch (e) {
+        if (e instanceof LinkTooLongError) {
+          return { href: '', error: e.message };
+        }
+        throw e;
+      }
+    },
+    href() {
+      return this.link.href;
     },
     title() {
-      return `Sends this configuration to the console at ${this.$env.CONSOLE_URL}. You review it there before anything is added.`;
+      return (
+        this.link.error ||
+        `Sends this configuration to the console at ${this.$env.CONSOLE_URL}. You review it there before anything is added.`
+      );
     },
   },
 };

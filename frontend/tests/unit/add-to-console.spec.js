@@ -109,4 +109,46 @@ describe('AddToConsole', () => {
     expect(anchor.attributes('href')).toBeUndefined();
     expect(anchor.attributes('aria-disabled')).toBe('true');
   });
+
+  it('carries only the attributes that are manifest options', () => {
+    const url = link(
+      mountButton(on, {
+        snippet:
+          '<carsharing-widget language="it" style="x" onclick="y()"></carsharing-widget>',
+      })
+    );
+    const options = url.searchParams
+      .get('options')
+      .replace(/-/g, '+')
+      .replace(/_/g, '/');
+
+    expect(JSON.parse(atob(options))).toEqual({ language: 'it' });
+  });
+
+  it('works for a configuration without options', () => {
+    const url = link(
+      mountButton(on, {
+        configuration: { configuration: { tagName: 'carsharing-widget' } },
+      })
+    );
+
+    expect(url.searchParams.get('version')).toBe('c577cd12');
+  });
+
+  it('says why there is no link when the configuration is too long', () => {
+    const wrapper = mountButton(on, {
+      snippet: `<carsharing-widget language="${'x'.repeat(
+        9000
+      )}"></carsharing-widget>`,
+    });
+    const anchor = wrapper.find('#details-add-to-console');
+
+    expect(anchor.attributes('href')).toBeUndefined();
+    expect(anchor.attributes('title')).toMatch(
+      /too long to send to the console/
+    );
+    expect(wrapper.find('.add-to-console-error').text()).toMatch(
+      /too long to send to the console/
+    );
+  });
 });

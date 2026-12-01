@@ -5,6 +5,8 @@
 import {
   buildAddToConsoleUrl,
   encodeOptions,
+  LinkTooLongError,
+  MAX_LINK_LENGTH,
   readOptions,
   resolveVersionTag,
 } from '~/utils/console-link';
@@ -55,6 +57,30 @@ describe('console link', () => {
     expect(decodeOptions(encoded)).toEqual(options);
   });
 
+  it('drops a lone surrogate from names and values and keeps pairs', () => {
+    const encoded = encodeOptions({
+      'a\uD800b': 'x\uDC00y\uD83D',
+      emoji: '\uD83D\uDE00',
+    });
+
+    expect(decodeOptions(encoded)).toEqual({ ab: 'xy', emoji: '\uD83D\uDE00' });
+  });
+
+  it('refuses a link longer than the limit with a message', () => {
+    const request = {
+      id: 'x',
+      version: '1.0.0',
+      options: { text: 'a'.repeat(MAX_LINK_LENGTH) },
+    };
+
+    expect(() =>
+      buildAddToConsoleUrl('https://c.example.org', request)
+    ).toThrow(LinkTooLongError);
+    expect(() =>
+      buildAddToConsoleUrl('https://c.example.org', request)
+    ).toThrow(/too long to send to the console/);
+  });
+
   it('keeps the path prefix of the console', () => {
     const url = buildAddToConsoleUrl('https://example.org/console', {
       id: 'x',
@@ -70,21 +96,32 @@ describe('console link', () => {
       '<carsharing-widget language="en" zoom="10" show-availability="true" hidden-flag></carsharing-widget>\n' +
       '<script src="https://cdn.example.org/dist/a/b/carsharing.min.js"></script>';
 
-    it('reads the attributes of the webcomponent element only', () => {
-      expect(readOptions(snippet, 'carsharing-widget')).toEqual({
+    it('reads only the attributes that are manifest options', () => {
+      expect(
+        readOptions(snippet, 'carsharing-widget', [
+          'language',
+          'zoom',
+          'hidden-flag',
+          'unused',
+        ])
+      ).toEqual({
         language: 'en',
         zoom: '10',
-        'show-availability': 'true',
         'hidden-flag': '',
       });
     });
 
+    it('carries no attribute without manifest options', () => {
+      expect(readOptions(snippet, 'carsharing-widget')).toEqual({});
+      expect(readOptions(snippet, 'carsharing-widget', null)).toEqual({});
+    });
+
     it('names an attribute by the manifest key it matches ignoring case', () => {
-      const camelCase = '<map-widget stationtypes="a,b" zoom="3"></map-widget>';
+      const camelCase =
+        '<map-widget stationtypes="a,b" zoom="3" onclick="x()"></map-widget>';
 
       expect(readOptions(camelCase, 'map-widget', ['stationTypes'])).toEqual({
         stationTypes: 'a,b',
-        zoom: '3',
       });
     });
 
@@ -93,6 +130,30 @@ describe('console link', () => {
         readOptions('<other-widget></other-widget>', 'map-widget')
       ).toBeNull();
       expect(readOptions('', 'map-widget')).toBeNull();
+    });
+
+    it('takes the tag name as a name, not as a selector', () => {
+      const html =
+        '<a-widget zoom="1"></a-widget><b-widget zoom="2"></b-widget>';
+
+      expect(readOptions(html, 'b-widget, a-widget', ['zoom'])).toBeNull();
+      expect(readOptions(html, 'b-widget', ['zoom'])).toEqual({ zoom: '2' });
+    });
+
+    it('parses the snippet without running or loading anything', () => {
+      const ran = jest.fn();
+      (window as any).ranFromSnippet = ran;
+      const before = document.body.innerHTML;
+
+      readOptions(
+        '<img src="x" onerror="ranFromSnippet()"><script>ranFromSnippet()</script><map-widget zoom="1"></map-widget>',
+        'map-widget',
+        ['zoom']
+      );
+
+      expect(ran).not.toHaveBeenCalled();
+      expect(document.body.innerHTML).toBe(before);
+      delete (window as any).ranFromSnippet;
     });
   });
 
@@ -109,6 +170,33 @@ describe('console link', () => {
 
     it('keeps a concrete version', () => {
       expect(resolveVersionTag('2a5608ad', versions)).toBe('2a5608ad');
+    });
+
+    it('takes the newest release, not the list order', () => {
+      expect(
+        resolveVersionTag('latest', [
+          {
+            versionTag: 'old',
+            releaseTimestamp: '2026-01-01T00:00:00.000+00:00',
+          },
+          {
+            versionTag: 'new',
+            releaseTimestamp: '2026-02-01T00:00:00.000+00:00',
+          },
+        ])
+      ).toBe('new');
+    });
+
+    it('breaks a tie of release times by the greatest version tag, as the API does', () => {
+      const at = '2026-01-01T00:00:00.000+00:00';
+
+      expect(
+        resolveVersionTag('latest', [
+          { versionTag: '1.0.0', releaseTimestamp: at },
+          { versionTag: '1.0.1', releaseTimestamp: at },
+          { versionTag: '1.0.0-rc', releaseTimestamp: at },
+        ])
+      ).toBe('1.0.1');
     });
 
     it('is null for latest without a version', () => {
