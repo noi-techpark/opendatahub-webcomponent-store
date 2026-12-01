@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -49,8 +50,9 @@ MANIFEST = {
 
 
 class RecordingServer:
-    def __init__(self, admin_list, public_list, admin_status, version_status=200):
+    def __init__(self, admin_list, public_list, admin_status, version_status=200, delay_seconds=0):
         self.requests = []
+        self.delay_seconds = delay_seconds
         self.admin_list = admin_list
         self.public_list = public_list
         self.admin_status = admin_status
@@ -63,6 +65,8 @@ class RecordingServer:
                 raw = self.rfile.read(length) if length else b""
                 body = json.loads(raw) if raw else None
                 outer.requests.append((self.command, self.path, self.headers.get("Authorization"), body))
+                if outer.delay_seconds:
+                    time.sleep(outer.delay_seconds)
 
                 status = 200
                 if self.command == "GET" and self.path.startswith("/admin/webcomponent"):
@@ -119,12 +123,12 @@ class CliTest(unittest.TestCase):
         (self.workdir / "dist" / "widget.js").write_text("console.log(1)")
         (self.workdir / "wcs-logo.png").write_bytes(b"\x89PNG")
 
-    def serve(self, admin_list=None, public_list=None, admin_status=200, version_status=200):
-        server = RecordingServer(admin_list or [], public_list or [], admin_status, version_status)
+    def serve(self, admin_list=None, public_list=None, admin_status=200, version_status=200, delay_seconds=0):
+        server = RecordingServer(admin_list or [], public_list or [], admin_status, version_status, delay_seconds)
         self.addCleanup(server.close)
         return server
 
-    def run_cli(self, server, *args, manifest=None):
+    def run_cli(self, server, *args, manifest=None, env_extra=None):
         if manifest is not None:
             (self.workdir / "wcs-manifest.json").write_text(json.dumps(manifest))
         env = dict(os.environ)
@@ -133,6 +137,7 @@ class CliTest(unittest.TestCase):
             "API_URL_TEST": server.url,
             "WC_PATH": str(self.workdir),
         })
+        env.update(env_extra or {})
         env.pop("PRODUCTION", None)
         return subprocess.run([sys.executable, str(CLI), *args], env=env, capture_output=True, text=True, timeout=60)
 
@@ -165,6 +170,14 @@ class CliTest(unittest.TestCase):
         self.assertEqual(server.requests, [
             ("PATCH", "/admin/webcomponent/recalculate-integrity", "Bearer test-token", None),
         ])
+
+    def test_integrity_gives_up_after_its_timeout_with_a_message(self):
+        server = self.serve(delay_seconds=3)
+
+        result = self.run_cli(server, "--integrity", env_extra={"WCS_INTEGRITY_TIMEOUT": "0.5"})
+
+        self.assertEqual(result.returncode, 11, result.stdout + result.stderr)
+        self.assertIn("no answer within 0.5 seconds", result.stdout)
 
     def test_push_sends_no_integrity_the_store_computes_it(self):
         server = self.serve()

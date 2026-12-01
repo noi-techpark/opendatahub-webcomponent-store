@@ -48,7 +48,7 @@ optional arguments:
   --production        Use production URL for API: api.webcomponents.opendatahub.com
   --lighthouse        Refetches the lighthouse stats for every webcomponent.
   --size              Recalculates the size for every webcomponent.
-  --integrity         Stores the subresource integrity (sha384) of the dist files of every webcomponent version that has none yet. The store computes it on every push, this is for versions pushed before.
+  --integrity         Stores the subresource integrity (sha384) of the dist files of every webcomponent version that has none yet. The store computes it on every push, this is for versions pushed before. Waits at most WCS_INTEGRITY_TIMEOUT seconds (default 600) for the answer.
   --version           Output version information and exits.
 ```
 

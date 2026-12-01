@@ -42,6 +42,10 @@ keycloak_client_id = KEYCLOAK_CLIENT_ID_TEST
 
 api_url = API_URL_TEST
 
+# the backfill hashes every dist file without integrity in one request, so it may take minutes
+INTEGRITY_TIMEOUT_SECONDS = float(os.getenv("WCS_INTEGRITY_TIMEOUT", "600"))
+CONNECT_TIMEOUT_SECONDS = 10
+
 
 def get_token():
     keycloak_openid = KeycloakOpenID(server_url=keycloak_url,
@@ -120,7 +124,12 @@ def integrity():
     headers = {
         "Authorization": "Bearer " + token
     }
-    response = requests.patch(url, headers=headers)
+    try:
+        response = requests.patch(url, headers=headers, timeout=(CONNECT_TIMEOUT_SECONDS, INTEGRITY_TIMEOUT_SECONDS))
+    except requests.exceptions.Timeout:
+        print(f"Recalculate integrity got no answer within {INTEGRITY_TIMEOUT_SECONDS:g} seconds (WCS_INTEGRITY_TIMEOUT); "
+              "the store may still be storing the values, run it again later: stored ones are not computed twice")
+        exit(11)
     print("Recalculate integrity Status Code", response.status_code)
     if response.status_code != 200:
         print("Error message", response.text)
@@ -317,7 +326,7 @@ if __name__ == '__main__':
     parser.add_argument(
         '--size', help="Recalculates the size for every webcomponent.", action="store_true")
     parser.add_argument(
-        '--integrity', help="Stores the subresource integrity (sha384) of the dist files of every webcomponent version that has none yet. The store computes it on every push, this is for versions pushed before.", action="store_true")
+        '--integrity', help="Stores the subresource integrity (sha384) of the dist files of every webcomponent version that has none yet. The store computes it on every push, this is for versions pushed before. Waits at most WCS_INTEGRITY_TIMEOUT seconds (default 600) for the answer.", action="store_true")
     parser.add_argument(
         '--version', help="Output version information and exits.", action="store_true")
 
