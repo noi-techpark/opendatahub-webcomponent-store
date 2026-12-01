@@ -185,6 +185,7 @@
                                             <div @click="copySnippetToClipboard" id="details-copy-embed-link" class="simple-btn btn btn-primary">
                                                 Copy embed code
                                             </div>
+                                            <add-to-console></add-to-console>
                                             <b-popover
                                                 id="popover"
                                                 target="details-copy-embed-link"
@@ -273,6 +274,7 @@
     import 'prismjs/components/prism-clike';
     import 'prismjs/components/prism-markup.min';
     
+    import AddToConsole from '~/components/add-to-console.vue';
     import DetailBottomBar from '~/components/detail-bottom-bar.vue';
     import { copyToClipboard } from '~/utils/ClipboardUtils';
     import { WebcomponentModel } from '~/domain/model/WebcomponentModel';
@@ -280,6 +282,7 @@
     
     export default Vue.extend({
         components: {
+            AddToConsole,
             DetailBottomBar,
             ComponentReadMe,
             WcDetailBlock,

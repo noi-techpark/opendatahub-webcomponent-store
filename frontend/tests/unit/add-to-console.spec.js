@@ -1,0 +1,112 @@
+// SPDX-FileCopyrightText: NOI Techpark <digital@noi.bz.it>
+//
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { createLocalVue, mount } from '@vue/test-utils';
+import Vuex from 'vuex';
+import AddToConsole from '@/components/add-to-console';
+
+const localVue = createLocalVue();
+localVue.use(Vuex);
+
+const UUID = 'cb25f9ff-de41-4d26-8b90-cf233c3a3b11';
+
+function mountButton(env, webcomponentState = {}) {
+  const store = new Vuex.Store({
+    modules: {
+      webcomponent: {
+        namespaced: true,
+        state: {
+          webcomponent: {
+            uuid: UUID,
+            versions: [{ versionTag: 'latest' }, { versionTag: 'c577cd12' }],
+          },
+          configuration: {
+            configuration: {
+              tagName: 'carsharing-widget',
+              options: [{ key: 'language' }, { key: 'zoom' }],
+            },
+          },
+          versionTag: 'latest',
+          snippet:
+            '<carsharing-widget language="it" zoom="12"></carsharing-widget>\n' +
+            '<script src="https://cdn.example.org/dist/x.js"></script>',
+          ...webcomponentState,
+        },
+      },
+    },
+  });
+
+  return mount(AddToConsole, { localVue, store, mocks: { $env: env } });
+}
+
+function link(wrapper) {
+  return new URL(wrapper.find('#details-add-to-console').attributes('href'));
+}
+
+describe('AddToConsole', () => {
+  const on = {
+    ADD_TO_CONSOLE: 'on',
+    CONSOLE_URL: 'https://console.example.org',
+  };
+
+  it('shows the button and the risk note with the switch on', () => {
+    const wrapper = mountButton(on);
+
+    expect(wrapper.find('#details-add-to-console').text()).toBe(
+      'Add to console'
+    );
+    expect(wrapper.text()).toContain('Risky: third-party script');
+  });
+
+  it('is absent with the switch off', () => {
+    const wrapper = mountButton({ ADD_TO_CONSOLE: 'off', CONSOLE_URL: '' });
+
+    expect(wrapper.find('#details-add-to-console').exists()).toBe(false);
+    expect(wrapper.text()).toBe('');
+  });
+
+  it('is absent when the switch is on but the console url is missing', () => {
+    const wrapper = mountButton({ ADD_TO_CONSOLE: 'on', CONSOLE_URL: '' });
+
+    expect(wrapper.find('#details-add-to-console').exists()).toBe(false);
+  });
+
+  it('links to the console with the uuid, the pinned version and the options', () => {
+    const url = link(mountButton(on));
+
+    expect(url.origin + url.pathname).toBe('https://console.example.org/add');
+    expect(url.searchParams.get('v')).toBe('1');
+    expect(url.searchParams.get('source')).toBe('store');
+    expect(url.searchParams.get('id')).toBe(UUID);
+    expect(url.searchParams.get('version')).toBe('c577cd12');
+
+    const options = url.searchParams
+      .get('options')
+      .replace(/-/g, '+')
+      .replace(/_/g, '/');
+    expect(JSON.parse(atob(options))).toEqual({ language: 'it', zoom: '12' });
+  });
+
+  it('carries a concrete selected version as it is', () => {
+    const url = link(mountButton(on, { versionTag: '2a5608ad' }));
+
+    expect(url.searchParams.get('version')).toBe('2a5608ad');
+  });
+
+  it('opens the console in a new tab without handing over the opener', () => {
+    const anchor = mountButton(on).find('#details-add-to-console');
+
+    expect(anchor.attributes('target')).toBe('_blank');
+    expect(anchor.attributes('rel')).toBe('noopener noreferrer');
+  });
+
+  it('has no link while the snippet has no webcomponent element', () => {
+    const anchor = mountButton(on, { snippet: '' }).find(
+      '#details-add-to-console'
+    );
+
+    expect(anchor.attributes('href')).toBeUndefined();
+    expect(anchor.attributes('aria-disabled')).toBe('true');
+  });
+});

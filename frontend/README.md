@@ -87,6 +87,13 @@ details.
 
 Key inside `.env` is `HCAPTCHA_PUBLIC_KEY`.
 
+#### Add to console
+
+`WCS_ADD_TO_CONSOLE` (`off` default, or `on`) and `WCS_CONSOLE_URL` in `.env`. With `on`, the share tab
+shows an "Add to console" button next to "Copy embed code", with a note that it is a third-party script;
+with `off` there is no button. See the [repository README](../README.md#add-to-console-experimental) for
+the link it opens and the descriptor the console reads.
+
 #### API
 
 ```

@@ -2,6 +2,10 @@
 //
 // SPDX-License-Identifier: CC0-1.0
 
+const { addToConsoleSettings } = require('./config/add-to-console');
+
+const addToConsole = addToConsoleSettings(process.env);
+
 // eslint-disable-next-line nuxt/no-cjs-in-config
 module.exports = {
     ssr: false,
@@ -122,7 +126,9 @@ module.exports = {
     env: {
         API_LOCATION: process.env.API_BASE_URL || 'http://localhost:9030',
         HCAPTCHA_PUBLIC_KEY: process.env.HCAPTCHA_PUBLIC_KEY || '',
-        BUILD_ENVIRONMENT: process.env.BUILD_ENVIRONMENT || 'testing'
+        BUILD_ENVIRONMENT: process.env.BUILD_ENVIRONMENT || 'testing',
+        ADD_TO_CONSOLE: addToConsole.mode,
+        CONSOLE_URL: addToConsole.consoleUrl,
     },
 
     /*
