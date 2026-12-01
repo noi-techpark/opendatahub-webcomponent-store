@@ -52,8 +52,7 @@ const Validator = {
         rootData
       ) {
         return (
-          !!parentData.default &&
-          !!parentData.values &&
+          Array.isArray(parentData.values) &&
           parentData.values.includes(parentData.default)
         );
       },

@@ -22,6 +22,6 @@ module.exports = {
     '<rootDir>/src/components/**/*.vue',
     '<rootDir>/src/pages/**/*.vue',
   ],
-  transformIgnorePatterns: ['src/static'],
+  transformIgnorePatterns: ['src/static/(?!validator/)'],
   moduleDirectories: ['src', 'node_modules'],
 };

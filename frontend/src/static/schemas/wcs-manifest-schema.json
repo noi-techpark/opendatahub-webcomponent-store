@@ -13,6 +13,7 @@
 					"enum": [
 						"null",
 						"bool",
+						"number",
 						"text",
 						"textarea",
 						"object",
@@ -92,7 +93,7 @@
 							"type": "number"
 						},
 						"step": {
-							"type": "number"
+							"anyOf": [{ "type": "number" }, { "const": "any" }]
 						}
 					},
 					"additionalProperties": false
@@ -362,6 +363,7 @@
 									"enum": [
 										"null",
 										"bool",
+										"number",
 										"text",
 										"textarea",
 										"object",
