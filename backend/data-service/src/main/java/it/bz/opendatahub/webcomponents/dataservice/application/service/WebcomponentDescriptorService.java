@@ -12,12 +12,19 @@ import it.bz.opendatahub.webcomponents.dataservice.application.port.in.GetWebcom
 import it.bz.opendatahub.webcomponents.dataservice.application.port.out.ReadWebcomponentPort;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.out.ReadWebcomponentVersionPort;
 import lombok.NonNull;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.web.util.UriUtils;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
+@Slf4j
 @Service
 public class WebcomponentDescriptorService implements GetWebcomponentDescriptorUseCase {
 	private final ReadWebcomponentPort readWebcomponentPort;
@@ -68,29 +75,50 @@ public class WebcomponentDescriptorService implements GetWebcomponentDescriptorU
 	/** The scripts the embed code includes, at the URL of this very version, which never changes. */
 	private List<WebcomponentDescriptor.Script> scripts(String webcomponentUuid, WebcomponentVersion version) {
 		var dist = version.getDist();
-		var integrity = distIntegrityResolver.resolve(webcomponentUuid, version.getVersionTag(), dist);
 		var scripts = new ArrayList<WebcomponentDescriptor.Script>();
 
 		if(dist.getScripts().isEmpty()) {
-			dist.getFiles().forEach(file -> scripts.add(script(webcomponentUuid, version.getVersionTag(), file, null, integrity.get(file))));
+			dist.getFiles().forEach(file -> scripts.add(script(webcomponentUuid, version.getVersionTag(), file, null)));
 		}
 		else {
 			for(DistSource source : dist.getScripts()) {
-				scripts.add(script(webcomponentUuid, version.getVersionTag(), source.getFile(), source.getParameter(), integrity.get(source.getFile())));
+				scripts.add(script(webcomponentUuid, version.getVersionTag(), source.getFile(), source.getParameter()));
 			}
 		}
+
+		var integrity = integrityOf(version, scripts.stream().map(WebcomponentDescriptor.Script::getFile).toList());
+		scripts.forEach(script -> script.setIntegrity(integrity.get(script.getFile())));
 
 		return scripts;
 	}
 
-	private WebcomponentDescriptor.Script script(String webcomponentUuid, String versionTag, String file, String parameter, String integrity) {
+	/** Only the scripts are hashed; what had to be computed is stored, so a version is hashed on its first read only. */
+	private Map<String, String> integrityOf(WebcomponentVersion version, List<String> files) {
+		var integrity = distIntegrityResolver.resolve(version, files);
+
+		try {
+			distIntegrityResolver.store(version, integrity);
+		} catch (RuntimeException e) {
+			log.warn("the integrity of version {} of webcomponent {} could not be stored, it is computed again on the next read", version.getVersionTag(), version.getWebcomponentUuid(), e);
+		}
+
+		return integrity;
+	}
+
+	private WebcomponentDescriptor.Script script(String webcomponentUuid, String versionTag, String file, String parameter) {
 		var script = new WebcomponentDescriptor.Script();
 
 		script.setFile(file);
-		script.setUrl(deliveryBaseUrl + "/" + webcomponentUuid + "/" + versionTag + "/" + file);
-		script.setIntegrity(integrity);
+		script.setUrl(deliveryBaseUrl + "/" + encodePath(webcomponentUuid) + "/" + encodePath(versionTag) + "/" + encodePath(file));
 		script.setParameter(parameter == null || parameter.isBlank() ? null : parameter);
 
 		return script;
+	}
+
+	/** Each segment percent-encoded, the separators kept: a file name may have subdirectories. */
+	private static String encodePath(String path) {
+		return Arrays.stream(path.split("/", -1))
+			.map(segment -> UriUtils.encodePathSegment(segment, StandardCharsets.UTF_8))
+			.collect(Collectors.joining("/"));
 	}
 }

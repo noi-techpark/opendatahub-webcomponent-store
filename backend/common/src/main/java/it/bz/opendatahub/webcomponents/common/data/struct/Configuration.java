@@ -4,12 +4,14 @@
 
 package it.bz.opendatahub.webcomponents.common.data.struct;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.Getter;
 import lombok.Setter;
 
 import java.util.ArrayList;
 import java.util.List;
 
+@JsonIgnoreProperties(ignoreUnknown = true)
 @Getter
 @Setter
 public class Configuration {
@@ -18,6 +20,7 @@ public class Configuration {
 
     private List<Options> options = new ArrayList<>();
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
     @Getter
     @Setter
     public static class Options {

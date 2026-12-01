@@ -44,7 +44,8 @@ public class WebcomponentWebConverter extends BeanConverter<Webcomponent, Webcom
 			// nothing to do
 		}
 
-		entry.getVersions().sort(Comparator.comparing(WebcomponentVersionRest::getReleaseTimestamp).reversed());
+		// newest first, equal timestamps by version tag, as the repository's latest version query and the frontend order them
+		entry.getVersions().sort(Comparator.comparing(WebcomponentVersionRest::getReleaseTimestamp).thenComparing(WebcomponentVersionRest::getVersionTag).reversed());
 
 		if(!entry.getVersions().isEmpty()) {
 			entry.setDateUpdated(entry.getVersions().get(0).getReleaseTimestamp());

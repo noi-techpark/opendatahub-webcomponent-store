@@ -104,23 +104,47 @@ class WebcomponentControllerTest {
 		assertThat(controller.getOne("h").getHidden()).isTrue();
 	}
 
-	@Test
-	void descriptorOfTheNewestVersionIsConverted() {
+	private static WebcomponentDescriptor descriptorWithIntegrity(String... integrity) {
 		var descriptor = new WebcomponentDescriptor();
+		descriptor.setScripts(java.util.Arrays.stream(integrity).map(value -> {
+			var script = new WebcomponentDescriptor.Script();
+			script.setIntegrity(value);
+			return script;
+		}).toList());
+		return descriptor;
+	}
+
+	@Test
+	void descriptorOfTheNewestVersionIsConvertedAndCachedBriefly() {
+		var descriptor = descriptorWithIntegrity("sha384-a");
 		var rest = new WebcomponentDescriptorRest();
 		when(getWebcomponentDescriptorUseCase.getDescriptor("short")).thenReturn(descriptor);
 		when(webcomponentDescriptorWebConverter.convert(descriptor)).thenReturn(rest);
 
-		assertThat(controller.getDescriptor("short")).isSameAs(rest);
+		var response = controller.getDescriptor("short");
+
+		assertThat(response.getBody()).isSameAs(rest);
+		assertThat(response.getHeaders().getCacheControl()).isEqualTo("max-age=300, must-revalidate, public");
 	}
 
 	@Test
-	void descriptorOfAVersionIsConverted() {
-		var descriptor = new WebcomponentDescriptor();
+	void descriptorOfAVersionWithAllIntegrityIsCachedAsImmutable() {
+		var descriptor = descriptorWithIntegrity("sha384-a", "sha384-b");
 		var rest = new WebcomponentDescriptorRest();
 		when(getWebcomponentDescriptorUseCase.getDescriptor("short", "1.0.0")).thenReturn(descriptor);
 		when(webcomponentDescriptorWebConverter.convert(descriptor)).thenReturn(rest);
 
-		assertThat(controller.getDescriptorForVersion("short", "1.0.0")).isSameAs(rest);
+		var response = controller.getDescriptorForVersion("short", "1.0.0");
+
+		assertThat(response.getBody()).isSameAs(rest);
+		assertThat(response.getHeaders().getCacheControl()).isEqualTo("max-age=86400, public, immutable");
+	}
+
+	@Test
+	void descriptorOfAVersionWithAMissingIntegrityIsCachedBriefly() {
+		var descriptor = descriptorWithIntegrity("sha384-a", null);
+		when(getWebcomponentDescriptorUseCase.getDescriptor("short", "1.0.0")).thenReturn(descriptor);
+
+		assertThat(controller.getDescriptorForVersion("short", "1.0.0").getHeaders().getCacheControl()).isEqualTo("max-age=300, must-revalidate, public");
 	}
 }

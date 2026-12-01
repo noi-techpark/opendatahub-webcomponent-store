@@ -12,8 +12,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Path;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.Paths;
 import java.util.List;
@@ -29,12 +32,33 @@ public class WorkspaceRepositoryImpl implements WorkspaceRepository {
         this.workspaceConfiguration = workspaceConfiguration;
     }
 
-    @Override
-    public byte[] readFile(@NonNull Path path) throws IOException {
-        var localPath = Paths.get(workspaceConfiguration.getPath(), path.toString());
+	@Override
+	public byte[] readFile(@NonNull Path path) throws IOException {
+		try (var in = openRegularFile(path)) {
+			return in.readAllBytes();
+		}
+	}
 
-        return FileUtils.readFileToByteArray(localPath.toFile());
-    }
+	@Override
+	public InputStream openRegularFile(@NonNull Path path) throws IOException {
+		return Files.newInputStream(regularFileBelowRoot(path), LinkOption.NOFOLLOW_LINKS);
+	}
+
+	/**
+	 * The real path of a regular file inside the workspace. Names come from database rows, so a {@code ..}
+	 * segment, a symbolic link leading out of the workspace and a device or directory are all refused.
+	 */
+	private Path regularFileBelowRoot(Path path) throws IOException {
+		var root = Paths.get(workspaceConfiguration.getPath()).toAbsolutePath().normalize();
+		var lexical = resolveBelow(root, path.toString());
+		var real = lexical.toRealPath();
+
+		if (!real.startsWith(root.toRealPath()) || !Files.isRegularFile(real, LinkOption.NOFOLLOW_LINKS)) {
+			throw new NoSuchFileException(path.toString(), null, "not a regular file inside the workspace");
+		}
+
+		return real;
+	}
 
 	@Override
 	public void writeFile(@NonNull Path path, byte[] data) throws IOException {

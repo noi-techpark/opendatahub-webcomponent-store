@@ -48,6 +48,17 @@ class WorkspacePersistenceAdapterTest {
 
 	@Test
 	@SneakyThrows(IOException.class)
+	void aPathOutsideTheWorkspaceIsNotFound() {
+		var path = Paths.get("..", "etc", "hostname");
+		when(workspaceRepository.readFile(path)).thenThrow(new IllegalArgumentException("path leaves its directory"));
+		when(workspaceRepository.openRegularFile(path)).thenThrow(new IllegalArgumentException("path leaves its directory"));
+
+		assertThatExceptionOfType(NotFoundException.class).isThrownBy(() -> workspacePersistenceAdapter.readFile(path));
+		assertThatExceptionOfType(NotFoundException.class).isThrownBy(() -> workspacePersistenceAdapter.openRegularFile(path));
+	}
+
+	@Test
+	@SneakyThrows(IOException.class)
 	void readFileThrowsIfNonExisting() {
 		var path = Paths.get("nope");
 

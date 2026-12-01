@@ -5,6 +5,6 @@
 package it.bz.opendatahub.webcomponents.dataservice.application.port.in;
 
 public interface RecalculateAllIntegritiesUseCase {
-	/** Stores the integrity of every dist file of every version that has none yet; stored hashes are never replaced. */
+	/** Stores the integrity of every dist file of every version that has none yet; stored hashes are never replaced or removed. */
 	void recalculateAllIntegrities();
 }

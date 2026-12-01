@@ -38,6 +38,11 @@ public class WebcomponentDescriptor {
 
 	private List<Configuration.Options> options;
 
+	/** Every script has its integrity, so a host can pin this version's files. */
+	public boolean hasCompleteIntegrity() {
+		return scripts != null && scripts.stream().allMatch(script -> script.getIntegrity() != null);
+	}
+
 	@Getter
 	@Setter
 	public static class Script {
@@ -45,7 +50,7 @@ public class WebcomponentDescriptor {
 
 		private String url;
 
-		/** {@code sha384-...}, null only if the file is missing in the store. */
+		/** {@code sha384-...}, null if the file is missing in the store, not a regular file, too large or invalidly named. */
 		private String integrity;
 
 		/** The attributes the store adds to the script tag, verbatim (for example {@code type="module"}), or null. */

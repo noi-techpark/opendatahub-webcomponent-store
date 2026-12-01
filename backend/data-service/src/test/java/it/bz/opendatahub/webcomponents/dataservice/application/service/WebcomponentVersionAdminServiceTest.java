@@ -4,6 +4,9 @@
 
 package it.bz.opendatahub.webcomponents.dataservice.application.service;
 import it.bz.opendatahub.webcomponents.common.data.struct.Dist;
+import it.bz.opendatahub.webcomponents.common.data.struct.DistSource;
+import org.springframework.util.unit.DataSize;
+import java.io.ByteArrayInputStream;
 import java.time.LocalDateTime;
 
 import it.bz.opendatahub.webcomponents.common.data.struct.Configuration;
@@ -90,7 +93,7 @@ class WebcomponentVersionAdminServiceTest {
 		readWorkspacePort = Mockito.mock(ReadWorkspacePort.class);
 		writeWorkspacePort = Mockito.mock(WriteWorkspacePort.class);
 
-		webcomponentVersionAdminService = Mockito.spy(new WebcomponentVersionAdminService(readWebcomponentPort, readWebcomponentVersionPort, writeWebcomponentVersionPort, writeWorkspacePort, readWorkspacePort, new DistIntegrityResolver(readWorkspacePort)));
+		webcomponentVersionAdminService = Mockito.spy(new WebcomponentVersionAdminService(readWebcomponentPort, readWebcomponentVersionPort, writeWebcomponentVersionPort, writeWorkspacePort, readWorkspacePort, new DistIntegrityResolver(readWorkspacePort, writeWebcomponentVersionPort, DataSize.ofMegabytes(1))));
 	}
 
 	@Test
@@ -286,7 +289,7 @@ class WebcomponentVersionAdminServiceTest {
 		version.setDist(Dist.of("dist", List.of("widget.js"), List.of()));
 		when(readWebcomponentPort.listAll()).thenReturn(List.of(WEBCOMPONENT_A));
 		when(readWebcomponentVersionPort.listAllVersionsOfWebcomponent("A")).thenReturn(List.of(version));
-		when(readWorkspacePort.readFile(Paths.get("A", "OLD", "dist", "widget.js"))).thenReturn("one".getBytes());
+		when(readWorkspacePort.openRegularFile(Paths.get("A", "OLD", "dist", "widget.js"))).thenAnswer(i -> new ByteArrayInputStream("one".getBytes()));
 
 		webcomponentVersionAdminService.recalculateAllIntegrities();
 
@@ -308,7 +311,75 @@ class WebcomponentVersionAdminServiceTest {
 		webcomponentVersionAdminService.recalculateAllIntegrities();
 
 		verify(writeWebcomponentVersionPort, never()).saveWebcomponentVersion(any());
-		verify(readWorkspacePort, never()).readFile(any());
+		verify(readWorkspacePort, never()).openRegularFile(any());
+	}
+
+	@Test
+	void recalculateAllIntegritiesKeepsStoredValuesAndSkipsInvalidNames() {
+		var traversal = new DistSource();
+		traversal.setFile("../../../../etc/hostname");
+		var version = new WebcomponentVersion();
+		version.setWebcomponentUuid("A");
+		version.setVersionTag("OLD");
+		version.setDist(Dist.of("dist", List.of("widget.js"), List.of(traversal), Map.of("unlisted.js", "sha384-kept")));
+		when(readWebcomponentPort.listAll()).thenReturn(List.of(WEBCOMPONENT_A));
+		when(readWebcomponentVersionPort.listAllVersionsOfWebcomponent("A")).thenReturn(List.of(version));
+		when(readWorkspacePort.openRegularFile(Paths.get("A", "OLD", "dist", "widget.js"))).thenAnswer(i -> new ByteArrayInputStream("one".getBytes()));
+
+		webcomponentVersionAdminService.recalculateAllIntegrities();
+
+		assertThat(version.getDist().getIntegrity()).containsOnly(
+			Map.entry("unlisted.js", "sha384-kept"),
+			Map.entry("widget.js", "sha384-Xby+2wDRMaKeBZP5dvK0N5QpOSORmtQnZt6Bf+yCSmJieZ/sjQTLmxfEjo6ukSZY")
+		);
+		verify(readWorkspacePort, times(1)).openRegularFile(any());
+	}
+
+	@Test
+	void aPushWhoseDistListsAFileThatWasNotPushedIsRefusedBeforeAnythingIsWritten() {
+		var traversal = new DistSource();
+		traversal.setFile("../../../../etc/hostname");
+		var listedScript = new DistSource();
+		listedScript.setFile("widget.js");
+
+		for(var dist : List.of(
+			Dist.of("dist", List.of("widget.js"), List.of(traversal)),
+			Dist.of("dist", List.of("widget.js", "../../../../etc/hostname"), List.of()),
+			Dist.of("dist", List.of("widget.js", "other.js"), List.of(listedScript))
+		)) {
+			when(readWebcomponentPort.getWebcomponentById(WEBCOMPONENT_A.getUuid())).thenReturn(WEBCOMPONENT_A);
+			var request = new CreateWebcomponentVersionUseCase.WebcomponentVersionCreateRequest();
+			request.setVersionTag("TAG");
+			request.setReleaseTimestamp(new Date());
+			request.setDist(dist);
+			request.setDistFiles(List.of(distFile("widget.js", "one")));
+			request.setConfiguration(new Configuration());
+
+			assertThatExceptionOfType(BadRequestException.class).isThrownBy(
+				() -> webcomponentVersionAdminService.createWebcomponentVersion(WEBCOMPONENT_A.getUuid(), request)
+			).withMessageContaining("not among the pushed dist files");
+		}
+
+		verify(writeWorkspacePort, never()).writeDirectoryAtomically(any(), any());
+		verify(writeWebcomponentVersionPort, never()).saveWebcomponentVersion(any());
+	}
+
+	@Test
+	void aPushWhoseScriptsNameItsPushedFilesIsAccepted() {
+		when(readWebcomponentPort.getWebcomponentById(WEBCOMPONENT_A.getUuid())).thenReturn(WEBCOMPONENT_A);
+		when(readWebcomponentVersionPort.getSpecificVersionOfWebcomponent(any(), any())).thenThrow(new NotFoundException(""));
+		when(writeWorkspacePort.writeDirectoryAtomically(any(), any())).thenReturn(true);
+		when(writeWebcomponentVersionPort.saveWebcomponentVersion(any())).thenAnswer(i -> i.getArguments()[0]);
+		var script = new DistSource();
+		script.setFile("sub/chunk.js");
+		var request = new CreateWebcomponentVersionUseCase.WebcomponentVersionCreateRequest();
+		request.setVersionTag("TAG");
+		request.setReleaseTimestamp(new Date());
+		request.setDist(Dist.of("dist", List.of("widget.js", "sub/chunk.js"), List.of(script)));
+		request.setDistFiles(List.of(distFile("widget.js", "one"), distFile("sub/chunk.js", "two")));
+		request.setConfiguration(new Configuration());
+
+		assertThat(webcomponentVersionAdminService.createWebcomponentVersion(WEBCOMPONENT_A.getUuid(), request).getDist().getIntegrity()).containsOnlyKeys("widget.js", "sub/chunk.js");
 	}
 
 	@Test
@@ -811,7 +882,7 @@ class WebcomponentVersionAdminServiceTest {
 				return version;
 			});
 
-			service = new WebcomponentVersionAdminService(webcomponents, versions, versionWrites, write, read, new DistIntegrityResolver(read));
+			service = new WebcomponentVersionAdminService(webcomponents, versions, versionWrites, write, read, new DistIntegrityResolver(read, versionWrites, DataSize.ofMegabytes(1)));
 		}
 
 		Throwable push() {

@@ -13,6 +13,7 @@ import it.bz.opendatahub.webcomponents.dataservice.application.port.in.CreateCod
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.CreateWebcomponentUseCase;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.DeleteWebcomponentUseCase;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.GetWebcomponentConfigurationUseCase;
+import it.bz.opendatahub.webcomponents.dataservice.application.domain.WebcomponentDescriptor;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.GetWebcomponentDescriptorUseCase;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.GetWebcomponentLogoUseCase;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.GetWebcomponentUseCase;
@@ -69,6 +70,9 @@ class SecurityConfigTest {
 		WebcomponentController webcomponentController() {
 			var listUseCase = mock(ListWebcomponentUseCase.class);
 			when(listUseCase.listPagedAndFiltered(any(), any())).thenReturn(new PageImpl<>(List.of()));
+			var descriptorUseCase = mock(GetWebcomponentDescriptorUseCase.class);
+			when(descriptorUseCase.getDescriptor(any())).thenReturn(new WebcomponentDescriptor());
+			when(descriptorUseCase.getDescriptor(any(), any())).thenReturn(new WebcomponentDescriptor());
 
 			return new WebcomponentController(
 				mock(GetWebcomponentUseCase.class),
@@ -79,7 +83,7 @@ class SecurityConfigTest {
 				mock(WebcomponentEntryWebConverter.class),
 				mock(CreateCodingSandboxUseCase.class),
 				mock(LogoThumbnailService.class),
-				mock(GetWebcomponentDescriptorUseCase.class),
+				descriptorUseCase,
 				mock(WebcomponentDescriptorWebConverter.class)
 			);
 		}

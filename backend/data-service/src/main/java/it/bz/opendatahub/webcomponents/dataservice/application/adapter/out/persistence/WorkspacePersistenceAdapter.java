@@ -12,6 +12,7 @@ import it.bz.opendatahub.webcomponents.dataservice.exception.impl.NotFoundExcept
 import lombok.NonNull;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -28,7 +29,16 @@ public class WorkspacePersistenceAdapter implements ReadWorkspacePort, WriteWork
 	public byte[] readFile(@NonNull Path path) {
 		try {
 			return workspaceRepository.readFile(path);
-		} catch (IOException e) {
+		} catch (IOException | IllegalArgumentException e) {
+			throw new NotFoundException("file not found", e);
+		}
+	}
+
+	@Override
+	public InputStream openRegularFile(@NonNull Path path) {
+		try {
+			return workspaceRepository.openRegularFile(path);
+		} catch (IOException | IllegalArgumentException e) {
 			throw new NotFoundException("file not found", e);
 		}
 	}

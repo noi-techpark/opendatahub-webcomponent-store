@@ -11,6 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 
@@ -56,6 +57,57 @@ class WorkspaceRepositoryImplTest {
 		FileUtils.writeByteArrayToFile(thePath.toFile(), "theContent".getBytes());
 
 		assertThat(new String(workspaceRepository.readFile(Paths.get("readFileReturnsDataForExistingfile")))).isEqualTo("theContent");
+	}
+
+	@Test
+	void readFileRefusesAPathLeavingTheWorkspace() throws IOException {
+		FileUtils.writeByteArrayToFile(TESTDATA_PATH.resolve("A").resolve("TAG").resolve("dist").resolve("widget.js").toFile(), "x".getBytes());
+
+		for(var path : new Path[]{
+			Paths.get("A", "TAG", "dist", "../../../../etc/hostname"),
+			Paths.get("..", "pom.xml"),
+			Paths.get("/etc/hostname"),
+		}) {
+			assertThatThrownBy(() -> workspaceRepository.readFile(path)).as(path.toString()).isInstanceOfAny(IllegalArgumentException.class, IOException.class);
+			assertThatThrownBy(() -> workspaceRepository.openRegularFile(path)).as(path.toString()).isInstanceOfAny(IllegalArgumentException.class, IOException.class);
+		}
+	}
+
+	@Test
+	void readFileRefusesASymbolicLinkLeadingOutOfTheWorkspace() throws IOException {
+		var outside = Files.createTempFile("outside-the-workspace", ".txt");
+		try {
+			Files.writeString(outside, "secret");
+			Files.createDirectories(TESTDATA_PATH.resolve("A"));
+			Files.createSymbolicLink(TESTDATA_PATH.resolve("A").resolve("link.js"), outside.toAbsolutePath());
+
+			assertThatIOException().isThrownBy(() -> workspaceRepository.readFile(Paths.get("A", "link.js")));
+			assertThatIOException().isThrownBy(() -> workspaceRepository.openRegularFile(Paths.get("A", "link.js")));
+		} finally {
+			Files.deleteIfExists(outside);
+		}
+	}
+
+	@Test
+	void openRegularFileRefusesADirectoryOrADevice() throws IOException {
+		Files.createDirectories(TESTDATA_PATH.resolve("A").resolve("dir.js"));
+
+		assertThatIOException().isThrownBy(() -> workspaceRepository.openRegularFile(Paths.get("A", "dir.js")));
+
+		var zero = Paths.get("/dev/zero");
+		if(Files.exists(zero)) {
+			Files.createSymbolicLink(TESTDATA_PATH.resolve("A").resolve("zero.js"), zero);
+			assertThatIOException().isThrownBy(() -> workspaceRepository.openRegularFile(Paths.get("A", "zero.js")));
+		}
+	}
+
+	@Test
+	void openRegularFileStreamsAFileInsideTheWorkspace() throws IOException {
+		FileUtils.writeByteArrayToFile(TESTDATA_PATH.resolve("A").resolve("sub").resolve("chunk.js").toFile(), "two".getBytes());
+
+		try (var in = workspaceRepository.openRegularFile(Paths.get("A", "sub/chunk.js"))) {
+			assertThat(new String(in.readAllBytes())).isEqualTo("two");
+		}
 	}
 
 	@Test

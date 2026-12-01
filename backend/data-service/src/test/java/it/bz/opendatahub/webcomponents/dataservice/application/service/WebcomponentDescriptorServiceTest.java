@@ -13,11 +13,14 @@ import it.bz.opendatahub.webcomponents.dataservice.application.domain.Webcompone
 import it.bz.opendatahub.webcomponents.dataservice.application.port.out.ReadWebcomponentPort;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.out.ReadWebcomponentVersionPort;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.out.ReadWorkspacePort;
+import it.bz.opendatahub.webcomponents.dataservice.application.port.out.WriteWebcomponentVersionPort;
 import it.bz.opendatahub.webcomponents.dataservice.exception.impl.NotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
+import org.springframework.util.unit.DataSize;
 
+import java.io.ByteArrayInputStream;
 import java.nio.file.Paths;
 import java.util.Date;
 import java.util.List;
@@ -25,6 +28,10 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class WebcomponentDescriptorServiceTest {
@@ -34,6 +41,7 @@ class WebcomponentDescriptorServiceTest {
 	private ReadWebcomponentPort readWebcomponentPort;
 	private ReadWebcomponentVersionPort readWebcomponentVersionPort;
 	private ReadWorkspacePort readWorkspacePort;
+	private WriteWebcomponentVersionPort writeWebcomponentVersionPort;
 	private WebcomponentDescriptorService service;
 
 	@BeforeEach
@@ -41,8 +49,10 @@ class WebcomponentDescriptorServiceTest {
 		readWebcomponentPort = Mockito.mock(ReadWebcomponentPort.class);
 		readWebcomponentVersionPort = Mockito.mock(ReadWebcomponentVersionPort.class);
 		readWorkspacePort = Mockito.mock(ReadWorkspacePort.class);
+		writeWebcomponentVersionPort = Mockito.mock(WriteWebcomponentVersionPort.class);
+		var resolver = new DistIntegrityResolver(readWorkspacePort, writeWebcomponentVersionPort, DataSize.ofMegabytes(1));
 
-		service = new WebcomponentDescriptorService(readWebcomponentPort, readWebcomponentVersionPort, new DistIntegrityResolver(readWorkspacePort), "https://cdn.example.org/dist");
+		service = new WebcomponentDescriptorService(readWebcomponentPort, readWebcomponentVersionPort, resolver, "https://cdn.example.org/dist");
 
 		var author = new Author();
 		author.setName("NOI");
@@ -128,10 +138,43 @@ class WebcomponentDescriptorServiceTest {
 	}
 
 	@Test
-	void aVersionPublishedBeforeIntegrityExistedGetsItComputedFromItsFiles() {
+	void aVersionPublishedBeforeIntegrityExistedGetsItComputedOnceAndStored() {
+		var dist = Dist.of("dist", List.of("old.js"), List.of());
+		var version = version("old", dist);
+		when(readWebcomponentVersionPort.getSpecificVersionOfWebcomponent(UUID, "old")).thenReturn(version);
+		when(readWorkspacePort.openRegularFile(Paths.get(UUID, "old", "dist", "old.js"))).thenAnswer(i -> new ByteArrayInputStream("one".getBytes()));
+
+		assertThat(service.getDescriptor(UUID, "old").getScripts().get(0).getIntegrity()).isEqualTo(ONE);
+		verify(writeWebcomponentVersionPort).saveWebcomponentVersion(version);
+		assertThat(dist.getIntegrity()).containsExactly(Map.entry("old.js", ONE));
+
+		service.getDescriptor(UUID, "old");
+
+		verify(readWorkspacePort, times(1)).openRegularFile(any());
+		verify(writeWebcomponentVersionPort, times(1)).saveWebcomponentVersion(any());
+	}
+
+	@Test
+	void onlyTheScriptsAreHashed() {
+		var main = new DistSource();
+		main.setFile("main.js");
+		var dist = Dist.of("dist", List.of("main.js", "assets/huge.wasm"), List.of(main));
+		when(readWebcomponentVersionPort.getSpecificVersionOfWebcomponent(UUID, "1")).thenReturn(version("1", dist));
+		when(readWorkspacePort.openRegularFile(any())).thenAnswer(i -> new ByteArrayInputStream("one".getBytes()));
+
+		service.getDescriptor(UUID, "1");
+
+		verify(readWorkspacePort).openRegularFile(Paths.get(UUID, "1", "dist", "main.js"));
+		verify(readWorkspacePort, never()).openRegularFile(Paths.get(UUID, "1", "dist", "assets/huge.wasm"));
+		assertThat(dist.getIntegrity()).containsOnlyKeys("main.js");
+	}
+
+	@Test
+	void aFailedStoreStillAnswersWithTheComputedIntegrity() {
 		var dist = Dist.of("dist", List.of("old.js"), List.of());
 		when(readWebcomponentVersionPort.getSpecificVersionOfWebcomponent(UUID, "old")).thenReturn(version("old", dist));
-		when(readWorkspacePort.readFile(Paths.get(UUID, "old", "dist", "old.js"))).thenReturn("one".getBytes());
+		when(readWorkspacePort.openRegularFile(any())).thenAnswer(i -> new ByteArrayInputStream("one".getBytes()));
+		when(writeWebcomponentVersionPort.saveWebcomponentVersion(any())).thenThrow(new IllegalStateException("database down"));
 
 		assertThat(service.getDescriptor(UUID, "old").getScripts().get(0).getIntegrity()).isEqualTo(ONE);
 	}
@@ -140,9 +183,41 @@ class WebcomponentDescriptorServiceTest {
 	void aScriptThatIsMissingInTheStoreHasNoIntegrity() {
 		var dist = Dist.of("dist", List.of("gone.js"), List.of());
 		when(readWebcomponentVersionPort.getSpecificVersionOfWebcomponent(UUID, "old")).thenReturn(version("old", dist));
-		when(readWorkspacePort.readFile(Mockito.any())).thenThrow(new NotFoundException("file not found"));
+		when(readWorkspacePort.openRegularFile(Mockito.any())).thenThrow(new NotFoundException("file not found"));
 
-		assertThat(service.getDescriptor(UUID, "old").getScripts().get(0).getIntegrity()).isNull();
+		var descriptor = service.getDescriptor(UUID, "old");
+
+		assertThat(descriptor.getScripts().get(0).getIntegrity()).isNull();
+		assertThat(descriptor.hasCompleteIntegrity()).isFalse();
+		verify(writeWebcomponentVersionPort, never()).saveWebcomponentVersion(any());
+	}
+
+	@Test
+	void aScriptNamedOutsideTheDistDirectoryIsNeverReadAndHasNoIntegrity() {
+		var traversal = new DistSource();
+		traversal.setFile("../../../../etc/hostname");
+		var dist = Dist.of("dist", List.of("widget.js"), List.of(traversal));
+		when(readWebcomponentVersionPort.getSpecificVersionOfWebcomponent(UUID, "evil")).thenReturn(version("evil", dist));
+
+		var descriptor = service.getDescriptor(UUID, "evil");
+
+		assertThat(descriptor.getScripts()).singleElement().satisfies(script -> {
+			assertThat(script.getFile()).isEqualTo("../../../../etc/hostname");
+			assertThat(script.getIntegrity()).isNull();
+		});
+		verify(readWorkspacePort, never()).openRegularFile(any());
+		verify(writeWebcomponentVersionPort, never()).saveWebcomponentVersion(any());
+	}
+
+	@Test
+	void theScriptUrlPercentEncodesEachSegmentOfTheFileName() {
+		var dist = Dist.of("dist", List.of("sub dir/a#b?.js"), List.of(), Map.of("sub dir/a#b?.js", ONE));
+		when(readWebcomponentVersionPort.getSpecificVersionOfWebcomponent(UUID, "1")).thenReturn(version("1", dist));
+
+		var script = service.getDescriptor(UUID, "1").getScripts().get(0);
+
+		assertThat(script.getFile()).isEqualTo("sub dir/a#b?.js");
+		assertThat(script.getUrl()).isEqualTo("https://cdn.example.org/dist/" + UUID + "/1/sub%20dir/a%23b%3F.js");
 	}
 
 	@Test

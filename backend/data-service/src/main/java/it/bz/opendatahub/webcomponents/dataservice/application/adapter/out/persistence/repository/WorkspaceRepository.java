@@ -7,12 +7,16 @@ package it.bz.opendatahub.webcomponents.dataservice.application.adapter.out.pers
 import lombok.NonNull;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
 public interface WorkspaceRepository {
     byte[] readFile(@NonNull Path path) throws IOException;
+
+    /** A regular file below the workspace, opened for reading; anything else is a {@link java.nio.file.NoSuchFileException}. */
+    InputStream openRegularFile(@NonNull Path path) throws IOException;
 
     void writeFile(@NonNull Path path, byte[] data) throws IOException;
 

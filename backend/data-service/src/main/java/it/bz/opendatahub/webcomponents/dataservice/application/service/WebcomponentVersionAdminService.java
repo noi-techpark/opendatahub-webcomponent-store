@@ -6,6 +6,7 @@ package it.bz.opendatahub.webcomponents.dataservice.application.service;
 
 import it.bz.opendatahub.webcomponents.common.converter.ConverterUtils;
 import it.bz.opendatahub.webcomponents.common.data.struct.DistFile;
+import it.bz.opendatahub.webcomponents.dataservice.application.domain.DistFileName;
 import it.bz.opendatahub.webcomponents.dataservice.application.domain.SubresourceIntegrity;
 import it.bz.opendatahub.webcomponents.dataservice.application.domain.WebcomponentVersion;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.CreateWebcomponentVersionUseCase;
@@ -37,6 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 @Service
 public class WebcomponentVersionAdminService implements CreateWebcomponentVersionUseCase, ReplaceWebcomponentVersionUseCase, DeleteWebcomponentVersionUseCase, ScheduleWebcomponentVersionMetricsUpdateUseCase, RecalculateAllDistSizesUseCase, RecalculateAllIntegritiesUseCase, UpdateWebcomponentVersionUseCase, RefetchAllLighthouseMetricsUseCase {
@@ -154,13 +156,9 @@ public class WebcomponentVersionAdminService implements CreateWebcomponentVersio
 	public void recalculateAllIntegrities() {
 		for(var webcomponent : readWebcomponentPort.listAll()) {
 			for(var webcomponentVersion : readWebcomponentVersionPort.listAllVersionsOfWebcomponent(webcomponent.getUuid())) {
-				var dist = webcomponentVersion.getDist();
-				var integrity = distIntegrityResolver.resolve(webcomponentVersion.getWebcomponentUuid(), webcomponentVersion.getVersionTag(), dist);
+				var fileNames = DistIntegrityResolver.allFileNames(webcomponentVersion.getDist());
 
-				if(!integrity.equals(dist.getIntegrity())) {
-					dist.setIntegrity(integrity);
-					writeWebcomponentVersionPort.saveWebcomponentVersion(webcomponentVersion);
-				}
+				distIntegrityResolver.store(webcomponentVersion, distIntegrityResolver.resolve(webcomponentVersion, fileNames));
 			}
 		}
 	}
@@ -194,6 +192,8 @@ public class WebcomponentVersionAdminService implements CreateWebcomponentVersio
 	private WebcomponentVersion publish(String webcomponentUuid, WebcomponentVersion webcomponentVersion, List<DistFile> distFiles) {
 		var versionTag = webcomponentVersion.getVersionTag();
 		var distPath = Paths.get(webcomponentUuid, versionTag, "dist");
+
+		checkListedFilesArePushed(webcomponentVersion, distFiles);
 
 		writeWebcomponentVersionPort.lockVersion(webcomponentUuid, versionTag);
 		checkForDuplicates(webcomponentUuid, webcomponentVersion);
@@ -254,6 +254,24 @@ public class WebcomponentVersionAdminService implements CreateWebcomponentVersio
 		return false;
 	}
 
+	/**
+	 * The descriptor and the integrity backfill read the files {@code dist} names from the workspace, so it may
+	 * only name files of this push, whose names are checked.
+	 */
+	void checkListedFilesArePushed(WebcomponentVersion webcomponentVersion, List<DistFile> distFiles) {
+		if(webcomponentVersion.getDist() == null) {
+			return;
+		}
+
+		var pushed = distFiles.stream().map(DistFile::getFileName).collect(Collectors.toSet());
+
+		for(var fileName : DistIntegrityResolver.allFileNames(webcomponentVersion.getDist())) {
+			if(!pushed.contains(fileName)) {
+				throw new BadRequestException("dist lists a file that is not among the pushed dist files: " + fileName);
+			}
+		}
+	}
+
 	/** Computed from the pushed bytes, which are the stored ones; a value sent by the client is never used. */
 	Map<String, String> integrityOf(List<DistFile> distFiles) {
 		var integrity = new LinkedHashMap<String, String>();
@@ -289,8 +307,7 @@ public class WebcomponentVersionAdminService implements CreateWebcomponentVersio
 	}
 
 	private static String checkedFileName(Path distPath, String fileName) {
-		if(fileName != null && !fileName.isEmpty() && !fileName.startsWith("/") && !fileName.contains("\\") && fileName.indexOf('\0') < 0
-			&& Arrays.stream(fileName.split("/", -1)).noneMatch(segment -> segment.isEmpty() || segment.equals(".") || segment.equals(".."))) {
+		if(DistFileName.isValid(fileName)) {
 			var resolved = distPath.resolve(fileName).normalize();
 
 			if(resolved.startsWith(distPath) && !resolved.equals(distPath)) {

@@ -47,6 +47,9 @@ import java.util.List;
 @RestController
 @RequestMapping("/webcomponent")
 public class WebcomponentController {
+	// a day, not the year of the dist files: the options of a version and the title can still be edited by an admin
+	private static final CacheControl DESCRIPTOR_OF_PINNED_VERSION = CacheControl.maxAge(Duration.ofDays(1)).cachePublic().immutable();
+	private static final CacheControl DESCRIPTOR_OF_NEWEST_VERSION = CacheControl.maxAge(Duration.ofMinutes(5)).cachePublic().mustRevalidate();
 
 	private final GetWebcomponentUseCase getWebcomponentUseCase;
 	private final ListWebcomponentUseCase listWebcomponentUseCase;
@@ -129,16 +132,22 @@ public class WebcomponentController {
 		return toRest(configuration);
 	}
 
-	/** The newest version's descriptor, pinned to that version's tag (never "latest"). */
+	/** The newest version's descriptor, pinned to that version's tag (never "latest"); a new push changes it. */
 	@GetMapping("/{uuid}/descriptor")
-	public WebcomponentDescriptorRest getDescriptor(@PathVariable String uuid) {
-		return webcomponentDescriptorWebConverter.convert(getWebcomponentDescriptorUseCase.getDescriptor(uuid));
+	public ResponseEntity<WebcomponentDescriptorRest> getDescriptor(@PathVariable String uuid) {
+		return ResponseEntity.ok()
+				.cacheControl(DESCRIPTOR_OF_NEWEST_VERSION)
+				.body(webcomponentDescriptorWebConverter.convert(getWebcomponentDescriptorUseCase.getDescriptor(uuid)));
 	}
 
 	@GetMapping("/{uuid}/descriptor/{versionTag}")
-	public WebcomponentDescriptorRest getDescriptorForVersion(@PathVariable String uuid,
+	public ResponseEntity<WebcomponentDescriptorRest> getDescriptorForVersion(@PathVariable String uuid,
 			@PathVariable String versionTag) {
-		return webcomponentDescriptorWebConverter.convert(getWebcomponentDescriptorUseCase.getDescriptor(uuid, versionTag));
+		var descriptor = getWebcomponentDescriptorUseCase.getDescriptor(uuid, versionTag);
+
+		return ResponseEntity.ok()
+				.cacheControl(descriptor.hasCompleteIntegrity() ? DESCRIPTOR_OF_PINNED_VERSION : DESCRIPTOR_OF_NEWEST_VERSION)
+				.body(webcomponentDescriptorWebConverter.convert(descriptor));
 	}
 
 	@GetMapping(value = "/{uuid}/logo", produces = "image/png") // TODO: actually, the mimetype is never checked. might

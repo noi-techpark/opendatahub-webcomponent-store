@@ -6,53 +6,77 @@ package it.bz.opendatahub.webcomponents.dataservice.application.service;
 
 import it.bz.opendatahub.webcomponents.common.data.struct.Dist;
 import it.bz.opendatahub.webcomponents.common.data.struct.DistSource;
+import it.bz.opendatahub.webcomponents.dataservice.application.domain.DistFileName;
 import it.bz.opendatahub.webcomponents.dataservice.application.domain.SubresourceIntegrity;
+import it.bz.opendatahub.webcomponents.dataservice.application.domain.WebcomponentVersion;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.out.ReadWorkspacePort;
+import it.bz.opendatahub.webcomponents.dataservice.application.port.out.WriteWebcomponentVersionPort;
 import it.bz.opendatahub.webcomponents.dataservice.exception.impl.NotFoundException;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.springframework.util.unit.DataSize;
 
+import java.io.IOException;
 import java.nio.file.Paths;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
  * The integrity of the dist files of a version: the stored value if there is one, otherwise the digest of
- * the published file. The files of a version never change, so both are the same value.
+ * the published file, which the caller then stores. The files of a version never change, so both are the same
+ * value and each file is hashed once.
  */
+@Slf4j
 @Component
 public class DistIntegrityResolver {
 	private final ReadWorkspacePort readWorkspacePort;
+	private final WriteWebcomponentVersionPort writeWebcomponentVersionPort;
+	private final long maxFileBytes;
 
-	public DistIntegrityResolver(ReadWorkspacePort readWorkspacePort) {
+	public DistIntegrityResolver(ReadWorkspacePort readWorkspacePort, WriteWebcomponentVersionPort writeWebcomponentVersionPort, @Value("${application.integrity.max-file-size:50MB}") DataSize maxFileSize) {
 		this.readWorkspacePort = readWorkspacePort;
+		this.writeWebcomponentVersionPort = writeWebcomponentVersionPort;
+		this.maxFileBytes = maxFileSize.toBytes();
 	}
 
-	/** Every file the dist lists, by name; a listed file that is missing in the workspace has no entry. */
-	public Map<String, String> resolve(String webcomponentUuid, String versionTag, Dist dist) {
+	/**
+	 * The integrity of the named files of the version, the stored value or else the digest of the file. A name
+	 * without a value is a file that is missing, not regular, too large or named outside the dist directory.
+	 */
+	public Map<String, String> resolve(WebcomponentVersion version, Collection<String> fileNames) {
+		var stored = storedIntegrity(version.getDist());
 		var resolved = new LinkedHashMap<String, String>();
-		var storedIntegrity = dist.getIntegrity() == null ? Map.<String, String>of() : dist.getIntegrity();
 
-		for(var file : fileNames(dist)) {
-			var stored = storedIntegrity.get(file);
-
-			if(stored != null) {
-				resolved.put(file, stored);
-				continue;
-			}
-
-			try {
-				resolved.put(file, SubresourceIntegrity.of(readWorkspacePort.readFile(Paths.get(webcomponentUuid, versionTag, "dist", file))));
-			} catch (NotFoundException ignored) {
-				// a listed file that was never published has no integrity, the descriptor says so
-			}
+		for(var fileName : fileNames) {
+			Optional.ofNullable(stored.get(fileName))
+				.or(() -> compute(version, fileName))
+				.ifPresent(integrity -> resolved.put(fileName, integrity));
 		}
 
 		return resolved;
 	}
 
-	static Set<String> fileNames(Dist dist) {
+	/** Adds the values the version has not stored yet and saves it if there are any; stored values are never replaced or removed. */
+	public void store(WebcomponentVersion version, Map<String, String> integrity) {
+		var dist = version.getDist();
+		var merged = new LinkedHashMap<>(storedIntegrity(dist));
+		var storedCount = merged.size();
+
+		integrity.forEach(merged::putIfAbsent);
+
+		if(merged.size() > storedCount) {
+			dist.setIntegrity(merged);
+			writeWebcomponentVersionPort.saveWebcomponentVersion(version);
+		}
+	}
+
+	/** Every file the dist lists, the declared scripts included. */
+	public static Set<String> allFileNames(Dist dist) {
 		var names = new LinkedHashSet<>(dist.getFiles());
 
 		for(DistSource script : dist.getScripts()) {
@@ -60,5 +84,32 @@ public class DistIntegrityResolver {
 		}
 
 		return names;
+	}
+
+	private static Map<String, String> storedIntegrity(Dist dist) {
+		return dist.getIntegrity() == null ? Map.of() : dist.getIntegrity();
+	}
+
+	private Optional<String> compute(WebcomponentVersion version, String fileName) {
+		var where = "dist file '" + fileName + "' of version " + version.getVersionTag() + " of webcomponent " + version.getWebcomponentUuid();
+
+		if(!DistFileName.isValid(fileName)) {
+			log.warn("{} has an invalid name, it gets no integrity", where);
+			return Optional.empty();
+		}
+
+		var path = Paths.get(version.getWebcomponentUuid(), version.getVersionTag(), "dist", fileName);
+
+		try (var in = readWorkspacePort.openRegularFile(path)) {
+			return Optional.of(SubresourceIntegrity.of(in, maxFileBytes));
+		} catch (NotFoundException e) {
+			log.warn("{} is not a regular file in the workspace, it gets no integrity", where);
+		} catch (SubresourceIntegrity.TooLargeException e) {
+			log.warn("{} is larger than {} bytes, it gets no integrity", where, maxFileBytes);
+		} catch (IOException e) {
+			log.warn("{} could not be read, it gets no integrity", where, e);
+		}
+
+		return Optional.empty();
 	}
 }
