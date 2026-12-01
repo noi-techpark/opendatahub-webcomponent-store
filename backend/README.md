@@ -173,8 +173,21 @@ contact your administrator on how to obtain these
 their `sha384-` integrity and the option schema of one version, `/descriptor` the newest one; see the
 [repository README](../README.md#the-descriptor-of-a-version). The integrity of every dist file is computed
 from the pushed bytes when a version is published and stored in `dist.integrity` of the version (a jsonb
-column, no migration). `PATCH /admin/webcomponent/recalculate-integrity` stores the values of versions
-pushed before; until then the descriptor computes them from the published files.
+column, no migration); a push whose `dist` names a file it does not push is refused. For versions pushed
+before, the first descriptor read computes and stores the integrity of the scripts, and `PATCH
+/admin/webcomponent/recalculate-integrity` that of all dist files; stored values are never replaced or
+removed. Both read only regular files below the workspace, skip (and log) names that leave the version's
+`dist` directory, and stream at most `application.integrity.max-file-size` (`INTEGRITY_MAX_FILE_SIZE`,
+default `50MB`) of a file; a larger file gets no integrity.
+
+**Reading rows written by another build.** `main` and `feat/add-to-console` deploy their data-service to
+the same test database. This branch writes the new key `integrity` into the `dist` jsonb column, and the
+jsonb types are read with a plain Jackson `ObjectMapper` (`AbstractUserType`). The stored types (`Dist`,
+`DistSource`, `Configuration`, `Configuration.Options`, `Author`) are therefore annotated
+`@JsonIgnoreProperties(ignoreUnknown = true)` here. `main` does not have that yet: its build fails with
+`UnrecognizedPropertyException` on every version row that carries `integrity`. The same annotation, at
+least on `Dist`, must land on `main` before `main`'s data-service is deployed to test again after this
+branch has written integrity keys, and before any rollback to a build without it.
 
 ### delivery-service
 

@@ -77,7 +77,7 @@ Build-time settings of the frontend (the static build bakes them in, see
 | Variable | Default | Meaning |
 |---|---|---|
 | `WCS_ADD_TO_CONSOLE` | `off` | `off` or `on`; anything else fails the build. With `off` the button does not exist on the page. |
-| `WCS_CONSOLE_URL` | empty | Origin of the console the button opens, for example `https://console.opendatahub.testingmachine.eu`. Required when the switch is `on`, ignored when `off`. |
+| `WCS_CONSOLE_URL` | empty | Origin of the console the button opens, for example `https://console.opendatahub.testingmachine.eu`, optionally with a path prefix but without a query or fragment. It must be `https` in a production build (`BUILD_ENVIRONMENT=production`). Required when the switch is `on`, ignored when `off`. |
 
 The deployment sets the switch in `.github/workflows/frontend.yml`: `on` for test, `off` for production.
 
@@ -101,7 +101,15 @@ the option values, and nothing else: no script address, no hash, no title.
 The option names are the `key` of the options in `wcs-manifest.json`, the values are strings exactly
 as the embed code writes them as attributes: a multiselect is its values joined by `,`, a boolean is
 `"true"` or `"false"`, a `null` option that is switched on is present with the value `""`. An option
-that is not in the embed code is not in the object. For example `{"title":"Carsharing","language":"it","zoom":"12"}`.
+that is not in the embed code is not in the object, and neither is any other attribute of the element:
+only attributes that match an option `key` (ignoring case, since HTML lowercases attribute names) are
+carried, under that key. For example `{"title":"Carsharing","language":"it","zoom":"12"}`. A lone UTF-16
+surrogate, which has no UTF-8 form, is dropped from names and values. A link longer than 8000 characters
+is not built: the button stays disabled and says that the configuration is too long.
+
+With `latest` selected the link carries the newest version: the latest release timestamp, and of
+versions released at the same instant the greatest version tag (compared character by character), the
+same version the store API answers for `latest`.
 
 The console looks the script address and the integrity hash up itself, in the store API (next section).
 
@@ -109,45 +117,62 @@ The console looks the script address and the integrity hash up itself, in the st
 
 `GET /webcomponent/{uuid or shortName}/descriptor/{versionTag}` (and `/descriptor` for the newest
 version, answered with that version's own tag) is public and also serves hidden webcomponents. It
-carries everything a host page needs to load one version:
+carries everything a host page needs to load one version. A descriptor of the test store, with its
+options shortened:
 
 ```json
 {
-  "uuid": "cb25f9ff-de41-4d26-8b90-cf233c3a3b11",
-  "shortName": "carsharing",
-  "title": "Carsharing",
-  "hidden": false,
-  "authors": [{"name": "Simon Dalvai", "email": null, "organization": "NOI S.p.A", "organizationUrl": "https://noi.bz.it"}],
-  "versionTag": "c577cd12",
-  "releaseTimestamp": "2026-11-20T09:14:03.000+00:00",
-  "distSizeTotalKb": 564,
-  "tagName": "carsharing-widget",
+  "uuid": "9355c9a2-0087-4153-9493-ddc516a4ad8b",
+  "shortName": "odh-search",
+  "title": "Open Data Hub search",
+  "hidden": true,
+  "authors": [{"name": "NOI", "email": "digital@noi.bz.it", "organization": "NOI S.p.A", "organizationUrl": "https://noi.bz.it"}],
+  "versionTag": "3cfd13f0",
+  "releaseTimestamp": "2026-12-01T23:05:47.000Z",
+  "distSizeTotalKb": 219,
+  "tagName": "odh-search",
   "scripts": [
     {
-      "file": "carsharing.min.js",
-      "url": "https://cdn.webcomponents.opendatahub.testingmachine.eu/dist/cb25f9ff-de41-4d26-8b90-cf233c3a3b11/c577cd12/carsharing.min.js",
-      "integrity": "sha384-Zk3pQ0m1v8nT4sH7yX2cWfL9bJd6aRu0eGq5Ni1oPtYxVwCzM8hKa4DlSfE3rUb2",
-      "parameter": null
+      "file": "odh-search.js",
+      "url": "https://cdn.webcomponents.opendatahub.testingmachine.eu/dist/9355c9a2-0087-4153-9493-ddc516a4ad8b/3cfd13f0/odh-search.js",
+      "integrity": "sha384-zb/Xaun9IeVoFPcceLo5wF4ERaTQ7r6NLYgnuvrJ3VcBpe3L91X4wRJ3xRcAQzHT",
+      "parameter": "type='module'"
     }
   ],
   "options": [
-    {"key": "language", "type": "select", "label": "Language", "required": false, "options": {"values": ["en", "it", "de"], "default": "en"}}
+    {"key": "lang", "type": "select", "label": "Language", "required": false, "options": {"values": ["en", "it", "de"], "default": "en"}}
   ]
 }
 ```
 
-`scripts` are the files the embed code includes, in order, at the URL of this very version (a published
-version never changes, so URL and hash stay valid). `integrity` is `sha384-` and the base64 of the SHA-384
-digest of the file, ready for the `integrity` attribute; it is `null` only if the file is missing in the
-store. `parameter` holds attributes the store adds to the script tag verbatim (for example `type="module"`)
-or is `null`. `options` is the option list of `wcs-manifest.json`. The script is served by the delivery
-service for any origin (`Access-Control-Allow-Origin: *`, `crossorigin="anonymous"` works).
+`scripts` are the files the embed code includes (the `dist.scripts` of the manifest, or else its
+`dist.files`), in order, at the URL of this very version (a published version never changes, so URL and
+hash stay valid). Each path segment of the URL is percent-encoded, `file` is the name as published.
+`integrity` is `sha384-` and the base64 of the SHA-384 digest of the file, ready for the `integrity`
+attribute; it is `null` if the file is missing in the store, is not a regular file, is larger than the
+store's limit (`INTEGRITY_MAX_FILE_SIZE`, 50 MB by default) or has a name that leaves the version's
+`dist` directory. `parameter` holds attributes the store adds to the script tag verbatim (for example
+`type="module"`) or is `null`. `options` is the option list of `wcs-manifest.json`. The script is served
+by the delivery service for any origin (`Access-Control-Allow-Origin: *`, `crossorigin="anonymous"`
+works).
 
-The store computes the integrity when a version is pushed and stores it with the version, never from a
-value sent by the client. The version configuration (`GET /webcomponent/{uuid}/config/{versionTag}`)
-carries the same values as `dist.integrity`, a map from file name to integrity; existing fields are
-unchanged. Versions pushed before this change get their values computed on read; `webcompstore-cli.py
---integrity` (`PATCH /admin/webcomponent/recalculate-integrity`) stores them.
+The store computes the integrity of every pushed file from the pushed bytes and stores it with the
+version, never from a value sent by the client. A push whose `dist.files` or `dist.scripts[].file` names
+a file that is not among its pushed files is refused (`400`). Versions pushed before integrity existed
+get the values of their scripts computed on the first read of their descriptor, which stores them, so
+each version is hashed once; `webcompstore-cli.py --integrity` (`PATCH
+/admin/webcomponent/recalculate-integrity`) stores the values of all their dist files at once. Stored
+values are never replaced or removed.
+
+The version configuration (`GET /webcomponent/{uuid}/config/{versionTag}`) carries the stored values in
+`dist.integrity`, a map from file name to integrity; existing fields are unchanged. It never computes
+anything: for a version pushed before integrity existed the map is empty (`{}`) until its descriptor was
+read or the backfill ran, and then holds the files those stored.
+
+`Cache-Control` of the descriptor: `public, max-age=86400, immutable` for `/descriptor/{versionTag}` once
+every script has its integrity (a day, not a year like the dist files, because an admin can still edit a
+version's options and the webcomponent's title); `public, max-age=300, must-revalidate` for `/descriptor`,
+which moves with every push, and for a version with a script without integrity.
 
 ## REUSE
 
