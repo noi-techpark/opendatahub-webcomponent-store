@@ -42,7 +42,7 @@ jobs:
   # Deploy Test (Kubernetes / Scaleway Kapsule)
   deploy-test-frontend:
     runs-on: ubuntu-24.04
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/add-to-console'
     needs: test
     environment: test
     concurrency: deploy-test-frontend
