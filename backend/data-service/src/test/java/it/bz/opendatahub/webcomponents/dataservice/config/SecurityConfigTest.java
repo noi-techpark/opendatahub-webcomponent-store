@@ -6,16 +6,19 @@ package it.bz.opendatahub.webcomponents.dataservice.config;
 
 import it.bz.opendatahub.webcomponents.dataservice.application.adapter.in.web.WebcomponentController;
 import it.bz.opendatahub.webcomponents.dataservice.application.adapter.in.web.admin.WebcomponentAdminController;
+import it.bz.opendatahub.webcomponents.dataservice.application.adapter.in.web.converter.WebcomponentDescriptorWebConverter;
 import it.bz.opendatahub.webcomponents.dataservice.application.adapter.in.web.converter.WebcomponentEntryWebConverter;
 import it.bz.opendatahub.webcomponents.dataservice.application.adapter.in.web.converter.WebcomponentWebConverter;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.CreateCodingSandboxUseCase;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.CreateWebcomponentUseCase;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.DeleteWebcomponentUseCase;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.GetWebcomponentConfigurationUseCase;
+import it.bz.opendatahub.webcomponents.dataservice.application.port.in.GetWebcomponentDescriptorUseCase;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.GetWebcomponentLogoUseCase;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.GetWebcomponentUseCase;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.ListWebcomponentUseCase;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.RecalculateAllDistSizesUseCase;
+import it.bz.opendatahub.webcomponents.dataservice.application.port.in.RecalculateAllIntegritiesUseCase;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.RefetchAllLighthouseMetricsUseCase;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.ReplaceWebcomponentLogoUseCase;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.UpdateWebcomponentHiddenUseCase;
@@ -75,7 +78,9 @@ class SecurityConfigTest {
 				mock(WebcomponentWebConverter.class),
 				mock(WebcomponentEntryWebConverter.class),
 				mock(CreateCodingSandboxUseCase.class),
-				mock(LogoThumbnailService.class)
+				mock(LogoThumbnailService.class),
+				mock(GetWebcomponentDescriptorUseCase.class),
+				mock(WebcomponentDescriptorWebConverter.class)
 			);
 		}
 
@@ -91,7 +96,8 @@ class SecurityConfigTest {
 				mock(RefetchAllLighthouseMetricsUseCase.class),
 				mock(UpdateWebcomponentHiddenUseCase.class),
 				mock(ListWebcomponentUseCase.class),
-				mock(WebcomponentEntryWebConverter.class)
+				mock(WebcomponentEntryWebConverter.class),
+				mock(RecalculateAllIntegritiesUseCase.class)
 			);
 		}
 	}
@@ -111,6 +117,17 @@ class SecurityConfigTest {
 	@Test
 	void publicListIsOpen() throws Exception {
 		mockMvc.perform(get("/webcomponent")).andExpect(status().isOk());
+	}
+
+	@Test
+	void publicDescriptorIsOpen() throws Exception {
+		mockMvc.perform(get("/webcomponent/some-uuid/descriptor")).andExpect(status().isOk());
+		mockMvc.perform(get("/webcomponent/some-uuid/descriptor/1.0.0")).andExpect(status().isOk());
+	}
+
+	@Test
+	void anonymousIntegrityBackfillIsUnauthorized() throws Exception {
+		mockMvc.perform(patch("/admin/webcomponent/recalculate-integrity")).andExpect(status().isUnauthorized());
 	}
 
 	@Test

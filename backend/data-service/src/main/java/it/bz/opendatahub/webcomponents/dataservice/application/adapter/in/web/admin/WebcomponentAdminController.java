@@ -14,6 +14,7 @@ import it.bz.opendatahub.webcomponents.dataservice.application.port.in.CreateWeb
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.DeleteWebcomponentUseCase;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.ListWebcomponentUseCase;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.RecalculateAllDistSizesUseCase;
+import it.bz.opendatahub.webcomponents.dataservice.application.port.in.RecalculateAllIntegritiesUseCase;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.RefetchAllLighthouseMetricsUseCase;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.ReplaceWebcomponentLogoUseCase;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.UpdateWebcomponentHiddenUseCase;
@@ -46,18 +47,20 @@ public class WebcomponentAdminController {
 	private final CreateWebcomponentUseCase createWebcomponentUseCase;
 	private final WebcomponentWebConverter webcomponentWebConverter;
 	private final RecalculateAllDistSizesUseCase recalculateAllDistSizesUseCase;
+	private final RecalculateAllIntegritiesUseCase recalculateAllIntegritiesUseCase;
 	private final ReplaceWebcomponentLogoUseCase replaceWebcomponentLogoUseCase;
 	private final RefetchAllLighthouseMetricsUseCase refetchAllLighthouseMetricsUseCase;
 	private final UpdateWebcomponentHiddenUseCase updateWebcomponentHiddenUseCase;
 	private final ListWebcomponentUseCase listWebcomponentUseCase;
 	private final WebcomponentEntryWebConverter webcomponentEntryWebConverter;
 
-	public WebcomponentAdminController(UpdateWebcomponentUseCase updateWebcomponentUseCase, DeleteWebcomponentUseCase deleteWebcomponentUseCase, CreateWebcomponentUseCase createWebcomponentUseCase, WebcomponentWebConverter webcomponentWebConverter, RecalculateAllDistSizesUseCase recalculateAllDistSizesUseCase, ReplaceWebcomponentLogoUseCase replaceWebcomponentLogoUseCase, RefetchAllLighthouseMetricsUseCase refetchAllLighthouseMetricsUseCase, UpdateWebcomponentHiddenUseCase updateWebcomponentHiddenUseCase, ListWebcomponentUseCase listWebcomponentUseCase, WebcomponentEntryWebConverter webcomponentEntryWebConverter) {
+	public WebcomponentAdminController(UpdateWebcomponentUseCase updateWebcomponentUseCase, DeleteWebcomponentUseCase deleteWebcomponentUseCase, CreateWebcomponentUseCase createWebcomponentUseCase, WebcomponentWebConverter webcomponentWebConverter, RecalculateAllDistSizesUseCase recalculateAllDistSizesUseCase, ReplaceWebcomponentLogoUseCase replaceWebcomponentLogoUseCase, RefetchAllLighthouseMetricsUseCase refetchAllLighthouseMetricsUseCase, UpdateWebcomponentHiddenUseCase updateWebcomponentHiddenUseCase, ListWebcomponentUseCase listWebcomponentUseCase, WebcomponentEntryWebConverter webcomponentEntryWebConverter, RecalculateAllIntegritiesUseCase recalculateAllIntegritiesUseCase) {
 		this.updateWebcomponentUseCase = updateWebcomponentUseCase;
 		this.deleteWebcomponentUseCase = deleteWebcomponentUseCase;
 		this.createWebcomponentUseCase = createWebcomponentUseCase;
 		this.webcomponentWebConverter = webcomponentWebConverter;
 		this.recalculateAllDistSizesUseCase = recalculateAllDistSizesUseCase;
+		this.recalculateAllIntegritiesUseCase = recalculateAllIntegritiesUseCase;
 		this.replaceWebcomponentLogoUseCase = replaceWebcomponentLogoUseCase;
 		this.refetchAllLighthouseMetricsUseCase = refetchAllLighthouseMetricsUseCase;
 		this.updateWebcomponentHiddenUseCase = updateWebcomponentHiddenUseCase;
@@ -92,6 +95,11 @@ public class WebcomponentAdminController {
 	@PatchMapping("/recalculate-size")
 	public void recalculateAllDistSizes() {
 		recalculateAllDistSizesUseCase.recalculateAllDistSizes();
+	}
+
+	@PatchMapping("/recalculate-integrity")
+	public void recalculateAllIntegrities() {
+		recalculateAllIntegritiesUseCase.recalculateAllIntegrities();
 	}
 
 	@PatchMapping("/refetch-lighthouse")

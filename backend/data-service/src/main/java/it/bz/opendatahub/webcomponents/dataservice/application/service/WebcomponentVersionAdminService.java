@@ -6,10 +6,12 @@ package it.bz.opendatahub.webcomponents.dataservice.application.service;
 
 import it.bz.opendatahub.webcomponents.common.converter.ConverterUtils;
 import it.bz.opendatahub.webcomponents.common.data.struct.DistFile;
+import it.bz.opendatahub.webcomponents.dataservice.application.domain.SubresourceIntegrity;
 import it.bz.opendatahub.webcomponents.dataservice.application.domain.WebcomponentVersion;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.CreateWebcomponentVersionUseCase;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.DeleteWebcomponentVersionUseCase;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.RecalculateAllDistSizesUseCase;
+import it.bz.opendatahub.webcomponents.dataservice.application.port.in.RecalculateAllIntegritiesUseCase;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.RefetchAllLighthouseMetricsUseCase;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.ReplaceWebcomponentVersionUseCase;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.ScheduleWebcomponentVersionMetricsUpdateUseCase;
@@ -30,13 +32,14 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
 
 @Service
-public class WebcomponentVersionAdminService implements CreateWebcomponentVersionUseCase, ReplaceWebcomponentVersionUseCase, DeleteWebcomponentVersionUseCase, ScheduleWebcomponentVersionMetricsUpdateUseCase, RecalculateAllDistSizesUseCase, UpdateWebcomponentVersionUseCase, RefetchAllLighthouseMetricsUseCase {
+public class WebcomponentVersionAdminService implements CreateWebcomponentVersionUseCase, ReplaceWebcomponentVersionUseCase, DeleteWebcomponentVersionUseCase, ScheduleWebcomponentVersionMetricsUpdateUseCase, RecalculateAllDistSizesUseCase, RecalculateAllIntegritiesUseCase, UpdateWebcomponentVersionUseCase, RefetchAllLighthouseMetricsUseCase {
 	private static final Pattern VERSION_TAG = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,31}");
 
 	private final ReadWebcomponentPort readWebcomponentPort;
@@ -44,13 +47,15 @@ public class WebcomponentVersionAdminService implements CreateWebcomponentVersio
 	private final WriteWebcomponentVersionPort writeWebcomponentVersionPort;
 	private final WriteWorkspacePort writeWorkspacePort;
 	private final ReadWorkspacePort readWorkspacePort;
+	private final DistIntegrityResolver distIntegrityResolver;
 
-	public WebcomponentVersionAdminService(ReadWebcomponentPort readWebcomponentPort, ReadWebcomponentVersionPort readWebcomponentVersionPort, WriteWebcomponentVersionPort writeWebcomponentVersionPort, WriteWorkspacePort writeWorkspacePort, ReadWorkspacePort readWorkspacePort) {
+	public WebcomponentVersionAdminService(ReadWebcomponentPort readWebcomponentPort, ReadWebcomponentVersionPort readWebcomponentVersionPort, WriteWebcomponentVersionPort writeWebcomponentVersionPort, WriteWorkspacePort writeWorkspacePort, ReadWorkspacePort readWorkspacePort, DistIntegrityResolver distIntegrityResolver) {
 		this.readWebcomponentPort = readWebcomponentPort;
 		this.readWebcomponentVersionPort = readWebcomponentVersionPort;
 		this.writeWebcomponentVersionPort = writeWebcomponentVersionPort;
 		this.writeWorkspacePort = writeWorkspacePort;
 		this.readWorkspacePort = readWorkspacePort;
+		this.distIntegrityResolver = distIntegrityResolver;
 	}
 
 	@Override
@@ -144,6 +149,22 @@ public class WebcomponentVersionAdminService implements CreateWebcomponentVersio
 		}
 	}
 
+	@Override
+	@Transactional
+	public void recalculateAllIntegrities() {
+		for(var webcomponent : readWebcomponentPort.listAll()) {
+			for(var webcomponentVersion : readWebcomponentVersionPort.listAllVersionsOfWebcomponent(webcomponent.getUuid())) {
+				var dist = webcomponentVersion.getDist();
+				var integrity = distIntegrityResolver.resolve(webcomponentVersion.getWebcomponentUuid(), webcomponentVersion.getVersionTag(), dist);
+
+				if(!integrity.equals(dist.getIntegrity())) {
+					dist.setIntegrity(integrity);
+					writeWebcomponentVersionPort.saveWebcomponentVersion(webcomponentVersion);
+				}
+			}
+		}
+	}
+
 	private WebcomponentVersion createDomainObject(String webcomponentUuid) {
 		var webcomponentVersion = new WebcomponentVersion();
 
@@ -181,6 +202,9 @@ public class WebcomponentVersionAdminService implements CreateWebcomponentVersio
 
 		try {
 			webcomponentVersion.setDistSizeTotalKb((int) (readWorkspacePort.getDirectorySizeInBytes(distPath) / 1024));
+			if(webcomponentVersion.getDist() != null) {
+				webcomponentVersion.getDist().setIntegrity(integrityOf(distFiles));
+			}
 
 			return writeWebcomponentVersionPort.saveWebcomponentVersion(webcomponentVersion);
 		} catch (RuntimeException e) {
@@ -228,6 +252,17 @@ public class WebcomponentVersionAdminService implements CreateWebcomponentVersio
 		}
 
 		return false;
+	}
+
+	/** Computed from the pushed bytes, which are the stored ones; a value sent by the client is never used. */
+	Map<String, String> integrityOf(List<DistFile> distFiles) {
+		var integrity = new LinkedHashMap<String, String>();
+
+		for(var file : distFiles) {
+			integrity.put(file.getFileName(), SubresourceIntegrity.of(Base64.getDecoder().decode(file.getFileDataBase64())));
+		}
+
+		return integrity;
 	}
 
 	private boolean isStored(Path distPath, List<String> existing, Map<String, byte[]> payloads) {

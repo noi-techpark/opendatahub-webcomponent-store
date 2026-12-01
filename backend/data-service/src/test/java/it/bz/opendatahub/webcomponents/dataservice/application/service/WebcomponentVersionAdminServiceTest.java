@@ -90,7 +90,7 @@ class WebcomponentVersionAdminServiceTest {
 		readWorkspacePort = Mockito.mock(ReadWorkspacePort.class);
 		writeWorkspacePort = Mockito.mock(WriteWorkspacePort.class);
 
-		webcomponentVersionAdminService = Mockito.spy(new WebcomponentVersionAdminService(readWebcomponentPort, readWebcomponentVersionPort, writeWebcomponentVersionPort, writeWorkspacePort, readWorkspacePort));
+		webcomponentVersionAdminService = Mockito.spy(new WebcomponentVersionAdminService(readWebcomponentPort, readWebcomponentVersionPort, writeWebcomponentVersionPort, writeWorkspacePort, readWorkspacePort, new DistIntegrityResolver(readWorkspacePort)));
 	}
 
 	@Test
@@ -219,6 +219,96 @@ class WebcomponentVersionAdminServiceTest {
 		var result = webcomponentVersionAdminService.createWebcomponentVersion(WEBCOMPONENT_A.getUuid(), request);
 
 		assertThat(result).isEqualToIgnoringGivenFields(desired);
+	}
+
+	@Test
+	void createWebcomponentVersionStoresTheIntegrityOfThePushedFiles() {
+		when(readWebcomponentPort.getWebcomponentById(WEBCOMPONENT_A.getUuid())).thenReturn(WEBCOMPONENT_A);
+		when(readWebcomponentVersionPort.getSpecificVersionOfWebcomponent(any(), any())).thenThrow(new NotFoundException(""));
+		when(writeWorkspacePort.writeDirectoryAtomically(any(), any())).thenReturn(true);
+		when(writeWebcomponentVersionPort.saveWebcomponentVersion(any())).thenAnswer(i -> i.getArguments()[0]);
+
+		var request = new CreateWebcomponentVersionUseCase.WebcomponentVersionCreateRequest();
+		request.setVersionTag("TAG");
+		request.setReleaseTimestamp(new Date());
+		request.setDist(Dist.of("dist", List.of("widget.js", "sub/chunk.js"), List.of()));
+		request.setDistFiles(List.of(distFile("widget.js", "one"), distFile("sub/chunk.js", "two")));
+		request.setConfiguration(new Configuration());
+
+		var result = webcomponentVersionAdminService.createWebcomponentVersion(WEBCOMPONENT_A.getUuid(), request);
+
+		assertThat(result.getDist().getIntegrity()).containsOnly(
+			Map.entry("widget.js", "sha384-Xby+2wDRMaKeBZP5dvK0N5QpOSORmtQnZt6Bf+yCSmJieZ/sjQTLmxfEjo6ukSZY"),
+			Map.entry("sub/chunk.js", "sha384-C1oQxwcbMT0v7unjhkFV6r/FSU0YgqMoTaEBWvDLZI7zfHnIOdn8sxIP0G4Aanvp")
+		);
+	}
+
+	@Test
+	void createWebcomponentVersionIgnoresAnIntegritySentByTheClient() {
+		when(readWebcomponentPort.getWebcomponentById(WEBCOMPONENT_A.getUuid())).thenReturn(WEBCOMPONENT_A);
+		when(readWebcomponentVersionPort.getSpecificVersionOfWebcomponent(any(), any())).thenThrow(new NotFoundException(""));
+		when(writeWorkspacePort.writeDirectoryAtomically(any(), any())).thenReturn(true);
+		when(writeWebcomponentVersionPort.saveWebcomponentVersion(any())).thenAnswer(i -> i.getArguments()[0]);
+
+		var request = new CreateWebcomponentVersionUseCase.WebcomponentVersionCreateRequest();
+		request.setVersionTag("TAG");
+		request.setReleaseTimestamp(new Date());
+		request.setDist(Dist.of("dist", List.of("widget.js"), List.of(), Map.of("widget.js", "sha384-forged", "other.js", "sha384-forged")));
+		request.setDistFiles(List.of(distFile("widget.js", "one")));
+		request.setConfiguration(new Configuration());
+
+		var result = webcomponentVersionAdminService.createWebcomponentVersion(WEBCOMPONENT_A.getUuid(), request);
+
+		assertThat(result.getDist().getIntegrity()).containsExactly(
+			Map.entry("widget.js", "sha384-Xby+2wDRMaKeBZP5dvK0N5QpOSORmtQnZt6Bf+yCSmJieZ/sjQTLmxfEjo6ukSZY")
+		);
+	}
+
+	@Test
+	void replaceWebcomponentVersionStoresTheIntegrityToo() {
+		when(readWebcomponentPort.getWebcomponentById(WEBCOMPONENT_A.getUuid())).thenReturn(WEBCOMPONENT_A);
+		when(readWebcomponentVersionPort.getSpecificVersionOfWebcomponent(any(), any())).thenThrow(new NotFoundException(""));
+		when(writeWorkspacePort.writeDirectoryAtomically(any(), any())).thenReturn(true);
+		when(writeWebcomponentVersionPort.saveWebcomponentVersion(any())).thenAnswer(i -> i.getArguments()[0]);
+		var request = replaceRequest("TAG", distFile("widget.js", "one"));
+		request.setDist(Dist.of("dist", List.of("widget.js"), List.of()));
+
+		var result = webcomponentVersionAdminService.replaceWebcomponentVersion(WEBCOMPONENT_A.getUuid(), "TAG", request);
+
+		assertThat(result.getDist().getIntegrity()).containsKey("widget.js");
+	}
+
+	@Test
+	void recalculateAllIntegritiesStoresTheValuesAVersionLacks() {
+		var version = new WebcomponentVersion();
+		version.setWebcomponentUuid("A");
+		version.setVersionTag("OLD");
+		version.setDist(Dist.of("dist", List.of("widget.js"), List.of()));
+		when(readWebcomponentPort.listAll()).thenReturn(List.of(WEBCOMPONENT_A));
+		when(readWebcomponentVersionPort.listAllVersionsOfWebcomponent("A")).thenReturn(List.of(version));
+		when(readWorkspacePort.readFile(Paths.get("A", "OLD", "dist", "widget.js"))).thenReturn("one".getBytes());
+
+		webcomponentVersionAdminService.recalculateAllIntegrities();
+
+		verify(writeWebcomponentVersionPort).saveWebcomponentVersion(version);
+		assertThat(version.getDist().getIntegrity()).containsExactly(
+			Map.entry("widget.js", "sha384-Xby+2wDRMaKeBZP5dvK0N5QpOSORmtQnZt6Bf+yCSmJieZ/sjQTLmxfEjo6ukSZY")
+		);
+	}
+
+	@Test
+	void recalculateAllIntegritiesLeavesAVersionThatHasThemAlone() {
+		var version = new WebcomponentVersion();
+		version.setWebcomponentUuid("A");
+		version.setVersionTag("NEW");
+		version.setDist(Dist.of("dist", List.of("widget.js"), List.of(), Map.of("widget.js", "sha384-stored")));
+		when(readWebcomponentPort.listAll()).thenReturn(List.of(WEBCOMPONENT_A));
+		when(readWebcomponentVersionPort.listAllVersionsOfWebcomponent("A")).thenReturn(List.of(version));
+
+		webcomponentVersionAdminService.recalculateAllIntegrities();
+
+		verify(writeWebcomponentVersionPort, never()).saveWebcomponentVersion(any());
+		verify(readWorkspacePort, never()).readFile(any());
 	}
 
 	@Test
@@ -721,7 +811,7 @@ class WebcomponentVersionAdminServiceTest {
 				return version;
 			});
 
-			service = new WebcomponentVersionAdminService(webcomponents, versions, versionWrites, write, read);
+			service = new WebcomponentVersionAdminService(webcomponents, versions, versionWrites, write, read, new DistIntegrityResolver(read));
 		}
 
 		Throwable push() {

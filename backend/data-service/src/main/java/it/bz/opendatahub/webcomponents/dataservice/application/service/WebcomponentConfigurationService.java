@@ -37,7 +37,7 @@ public class WebcomponentConfigurationService implements GetWebcomponentConfigur
 		configuration.setConfiguration(latestVersion.getConfiguration());
 		configuration.setDeliveryBaseUrl(deliveryBaseUrl);
 
-		configuration.setDist(Dist.of(webcomponent.getUuid(), latestVersion.getDist().getFiles(), latestVersion.getDist().getScripts()));
+		configuration.setDist(Dist.of(webcomponent.getUuid(), latestVersion.getDist().getFiles(), latestVersion.getDist().getScripts(), latestVersion.getDist().getIntegrity()));
 
 		return configuration;
 	}
@@ -53,7 +53,7 @@ public class WebcomponentConfigurationService implements GetWebcomponentConfigur
 		configuration.setConfiguration(version.getConfiguration());
 		configuration.setDeliveryBaseUrl(deliveryBaseUrl);
 
-		configuration.setDist(Dist.of(webcomponent.getUuid()+"/"+versionTag, version.getDist().getFiles(), version.getDist().getScripts()));
+		configuration.setDist(Dist.of(webcomponent.getUuid()+"/"+versionTag, version.getDist().getFiles(), version.getDist().getScripts(), version.getDist().getIntegrity()));
 
 		return configuration;
 	}

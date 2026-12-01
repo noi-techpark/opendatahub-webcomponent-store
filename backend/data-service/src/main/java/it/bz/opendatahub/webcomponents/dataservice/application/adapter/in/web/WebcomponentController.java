@@ -6,14 +6,17 @@ package it.bz.opendatahub.webcomponents.dataservice.application.adapter.in.web;
 
 import it.bz.opendatahub.webcomponents.common.converter.ConverterUtils;
 import it.bz.opendatahub.webcomponents.common.stereotype.WebAdapter;
+import it.bz.opendatahub.webcomponents.dataservice.application.adapter.in.web.converter.WebcomponentDescriptorWebConverter;
 import it.bz.opendatahub.webcomponents.dataservice.application.adapter.in.web.converter.WebcomponentEntryWebConverter;
 import it.bz.opendatahub.webcomponents.dataservice.application.adapter.in.web.converter.WebcomponentWebConverter;
 import it.bz.opendatahub.webcomponents.dataservice.application.adapter.in.web.rest.WebcomponentConfigurationRest;
+import it.bz.opendatahub.webcomponents.dataservice.application.adapter.in.web.rest.WebcomponentDescriptorRest;
 import it.bz.opendatahub.webcomponents.dataservice.application.adapter.in.web.rest.WebcomponentEntryRest;
 import it.bz.opendatahub.webcomponents.dataservice.application.adapter.in.web.rest.WebcomponentRest;
 import it.bz.opendatahub.webcomponents.dataservice.application.domain.WebcomponentConfiguration;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.CreateCodingSandboxUseCase;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.GetWebcomponentConfigurationUseCase;
+import it.bz.opendatahub.webcomponents.dataservice.application.port.in.GetWebcomponentDescriptorUseCase;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.GetWebcomponentLogoUseCase;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.GetWebcomponentUseCase;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.ListWebcomponentUseCase;
@@ -48,6 +51,8 @@ public class WebcomponentController {
 	private final GetWebcomponentUseCase getWebcomponentUseCase;
 	private final ListWebcomponentUseCase listWebcomponentUseCase;
 	private final GetWebcomponentConfigurationUseCase getWebcomponentConfigurationUseCase;
+	private final GetWebcomponentDescriptorUseCase getWebcomponentDescriptorUseCase;
+	private final WebcomponentDescriptorWebConverter webcomponentDescriptorWebConverter;
 	private final GetWebcomponentLogoUseCase getWebcomponentLogoUseCase;
 	private final WebcomponentWebConverter webcomponentWebConverter;
 	private final WebcomponentEntryWebConverter webcomponentEntryWebConverter;
@@ -60,7 +65,9 @@ public class WebcomponentController {
 			GetWebcomponentLogoUseCase getWebcomponentLogoUseCase, WebcomponentWebConverter webcomponentWebConverter,
 			WebcomponentEntryWebConverter webcomponentEntryWebConverter,
 			CreateCodingSandboxUseCase createCodingSandboxUseCase,
-			LogoThumbnailService logoThumbnailService) {
+			LogoThumbnailService logoThumbnailService,
+			GetWebcomponentDescriptorUseCase getWebcomponentDescriptorUseCase,
+			WebcomponentDescriptorWebConverter webcomponentDescriptorWebConverter) {
 		this.getWebcomponentUseCase = getWebcomponentUseCase;
 		this.listWebcomponentUseCase = listWebcomponentUseCase;
 		this.getWebcomponentConfigurationUseCase = getWebcomponentConfigurationUseCase;
@@ -69,6 +76,8 @@ public class WebcomponentController {
 		this.webcomponentEntryWebConverter = webcomponentEntryWebConverter;
 		this.createCodingSandboxUseCase = createCodingSandboxUseCase;
 		this.logoThumbnailService = logoThumbnailService;
+		this.getWebcomponentDescriptorUseCase = getWebcomponentDescriptorUseCase;
+		this.webcomponentDescriptorWebConverter = webcomponentDescriptorWebConverter;
 	}
 
 	@GetMapping
@@ -118,6 +127,18 @@ public class WebcomponentController {
 		var configuration = getWebcomponentConfigurationUseCase.getConfiguration(uuid, versionTag);
 
 		return toRest(configuration);
+	}
+
+	/** The newest version's descriptor, pinned to that version's tag (never "latest"). */
+	@GetMapping("/{uuid}/descriptor")
+	public WebcomponentDescriptorRest getDescriptor(@PathVariable String uuid) {
+		return webcomponentDescriptorWebConverter.convert(getWebcomponentDescriptorUseCase.getDescriptor(uuid));
+	}
+
+	@GetMapping("/{uuid}/descriptor/{versionTag}")
+	public WebcomponentDescriptorRest getDescriptorForVersion(@PathVariable String uuid,
+			@PathVariable String versionTag) {
+		return webcomponentDescriptorWebConverter.convert(getWebcomponentDescriptorUseCase.getDescriptor(uuid, versionTag));
 	}
 
 	@GetMapping(value = "/{uuid}/logo", produces = "image/png") // TODO: actually, the mimetype is never checked. might

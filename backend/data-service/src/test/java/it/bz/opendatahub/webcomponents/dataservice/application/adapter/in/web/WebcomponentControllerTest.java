@@ -4,13 +4,17 @@
 
 package it.bz.opendatahub.webcomponents.dataservice.application.adapter.in.web;
 
+import it.bz.opendatahub.webcomponents.dataservice.application.adapter.in.web.converter.WebcomponentDescriptorWebConverter;
 import it.bz.opendatahub.webcomponents.dataservice.application.adapter.in.web.converter.WebcomponentEntryWebConverter;
 import it.bz.opendatahub.webcomponents.dataservice.application.adapter.in.web.converter.WebcomponentWebConverter;
+import it.bz.opendatahub.webcomponents.dataservice.application.adapter.in.web.rest.WebcomponentDescriptorRest;
 import it.bz.opendatahub.webcomponents.dataservice.application.adapter.in.web.rest.WebcomponentEntryRest;
 import it.bz.opendatahub.webcomponents.dataservice.application.adapter.in.web.rest.WebcomponentRest;
 import it.bz.opendatahub.webcomponents.dataservice.application.domain.Webcomponent;
+import it.bz.opendatahub.webcomponents.dataservice.application.domain.WebcomponentDescriptor;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.CreateCodingSandboxUseCase;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.GetWebcomponentConfigurationUseCase;
+import it.bz.opendatahub.webcomponents.dataservice.application.port.in.GetWebcomponentDescriptorUseCase;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.GetWebcomponentLogoUseCase;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.GetWebcomponentUseCase;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.ListWebcomponentUseCase;
@@ -35,6 +39,8 @@ class WebcomponentControllerTest {
 	private ListWebcomponentUseCase listWebcomponentUseCase;
 	private WebcomponentWebConverter webcomponentWebConverter;
 	private WebcomponentEntryWebConverter webcomponentEntryWebConverter;
+	private GetWebcomponentDescriptorUseCase getWebcomponentDescriptorUseCase;
+	private WebcomponentDescriptorWebConverter webcomponentDescriptorWebConverter;
 	private WebcomponentController controller;
 
 	@BeforeEach
@@ -43,6 +49,8 @@ class WebcomponentControllerTest {
 		listWebcomponentUseCase = mock(ListWebcomponentUseCase.class);
 		webcomponentWebConverter = mock(WebcomponentWebConverter.class);
 		webcomponentEntryWebConverter = mock(WebcomponentEntryWebConverter.class);
+		getWebcomponentDescriptorUseCase = mock(GetWebcomponentDescriptorUseCase.class);
+		webcomponentDescriptorWebConverter = mock(WebcomponentDescriptorWebConverter.class);
 
 		controller = new WebcomponentController(
 			getWebcomponentUseCase,
@@ -52,7 +60,9 @@ class WebcomponentControllerTest {
 			webcomponentWebConverter,
 			webcomponentEntryWebConverter,
 			mock(CreateCodingSandboxUseCase.class),
-			mock(LogoThumbnailService.class)
+			mock(LogoThumbnailService.class),
+			getWebcomponentDescriptorUseCase,
+			webcomponentDescriptorWebConverter
 		);
 	}
 
@@ -92,5 +102,25 @@ class WebcomponentControllerTest {
 		when(webcomponentWebConverter.convert(hidden)).thenReturn(rest);
 
 		assertThat(controller.getOne("h").getHidden()).isTrue();
+	}
+
+	@Test
+	void descriptorOfTheNewestVersionIsConverted() {
+		var descriptor = new WebcomponentDescriptor();
+		var rest = new WebcomponentDescriptorRest();
+		when(getWebcomponentDescriptorUseCase.getDescriptor("short")).thenReturn(descriptor);
+		when(webcomponentDescriptorWebConverter.convert(descriptor)).thenReturn(rest);
+
+		assertThat(controller.getDescriptor("short")).isSameAs(rest);
+	}
+
+	@Test
+	void descriptorOfAVersionIsConverted() {
+		var descriptor = new WebcomponentDescriptor();
+		var rest = new WebcomponentDescriptorRest();
+		when(getWebcomponentDescriptorUseCase.getDescriptor("short", "1.0.0")).thenReturn(descriptor);
+		when(webcomponentDescriptorWebConverter.convert(descriptor)).thenReturn(rest);
+
+		assertThat(controller.getDescriptorForVersion("short", "1.0.0")).isSameAs(rest);
 	}
 }

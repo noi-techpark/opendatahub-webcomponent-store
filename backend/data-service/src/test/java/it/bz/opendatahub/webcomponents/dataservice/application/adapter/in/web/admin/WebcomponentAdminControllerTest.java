@@ -11,6 +11,7 @@ import it.bz.opendatahub.webcomponents.dataservice.application.port.in.CreateWeb
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.DeleteWebcomponentUseCase;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.ListWebcomponentUseCase;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.RecalculateAllDistSizesUseCase;
+import it.bz.opendatahub.webcomponents.dataservice.application.port.in.RecalculateAllIntegritiesUseCase;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.RefetchAllLighthouseMetricsUseCase;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.ReplaceWebcomponentLogoUseCase;
 import it.bz.opendatahub.webcomponents.dataservice.application.port.in.UpdateWebcomponentHiddenUseCase;
@@ -32,12 +33,14 @@ import static org.mockito.Mockito.when;
 class WebcomponentAdminControllerTest {
 	private ListWebcomponentUseCase listWebcomponentUseCase;
 	private UpdateWebcomponentHiddenUseCase updateWebcomponentHiddenUseCase;
+	private RecalculateAllIntegritiesUseCase recalculateAllIntegritiesUseCase;
 	private WebcomponentAdminController controller;
 
 	@BeforeEach
 	void setUp() {
 		listWebcomponentUseCase = mock(ListWebcomponentUseCase.class);
 		updateWebcomponentHiddenUseCase = mock(UpdateWebcomponentHiddenUseCase.class);
+		recalculateAllIntegritiesUseCase = mock(RecalculateAllIntegritiesUseCase.class);
 
 		controller = new WebcomponentAdminController(
 			mock(UpdateWebcomponentUseCase.class),
@@ -49,7 +52,8 @@ class WebcomponentAdminControllerTest {
 			mock(RefetchAllLighthouseMetricsUseCase.class),
 			updateWebcomponentHiddenUseCase,
 			listWebcomponentUseCase,
-			mock(WebcomponentEntryWebConverter.class)
+			mock(WebcomponentEntryWebConverter.class),
+			recalculateAllIntegritiesUseCase
 		);
 	}
 
@@ -63,6 +67,13 @@ class WebcomponentAdminControllerTest {
 		verify(listWebcomponentUseCase).listPagedAndFiltered(any(Pageable.class), filter.capture());
 		assertThat(filter.getValue().isIncludeHidden()).isTrue();
 		assertThat(filter.getValue().getTags()).isEmpty();
+	}
+
+	@Test
+	void recalculateIntegrityDelegatesToUseCase() {
+		controller.recalculateAllIntegrities();
+
+		verify(recalculateAllIntegritiesUseCase).recalculateAllIntegrities();
 	}
 
 	@Test

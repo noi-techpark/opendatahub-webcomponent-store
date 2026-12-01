@@ -169,6 +169,13 @@ swagger-ui (/swagger-ui.html)
 **NOTE**: admin routes require authentication with a bearer token. please
 contact your administrator on how to obtain these
 
+`GET /webcomponent/{uuid or shortName}/descriptor/{versionTag}` returns the element, the script URLs with
+their `sha384-` integrity and the option schema of one version, `/descriptor` the newest one; see the
+[repository README](../README.md#the-descriptor-of-a-version). The integrity of every dist file is computed
+from the pushed bytes when a version is published and stored in `dist.integrity` of the version (a jsonb
+column, no migration). `PATCH /admin/webcomponent/recalculate-integrity` stores the values of versions
+pushed before; until then the descriptor computes them from the published files.
+
 ### delivery-service
 
 delivery-service will expose api for retrieving the dist files needed to embed
