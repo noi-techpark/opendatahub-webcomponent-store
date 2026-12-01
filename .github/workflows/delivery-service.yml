@@ -1,6 +1,7 @@
 name: CI/CD delivery-service (cdn)
 
 on: 
+  workflow_dispatch:
   push:
     paths:
       - 'backend/delivery-service/**'

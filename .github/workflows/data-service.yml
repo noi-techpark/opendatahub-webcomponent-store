@@ -1,6 +1,7 @@
 name: CI/CD data-service (api)
 
 on: 
+  workflow_dispatch:
   push:
     paths:
       - 'backend/data-service/**'
