@@ -70,6 +70,10 @@ jobs:
 
           X_BUILD_ENVIRONMENT: testing
 
+          # "Add to console" button on the configurator, experimental: on for test only
+          X_WCS_ADD_TO_CONSOLE: "on"
+          X_WCS_CONSOLE_URL: "https://console.opendatahub.testingmachine.eu"
+
         with:
           working-directory: frontend
 
@@ -139,6 +143,8 @@ jobs:
           X_HCAPTCHA_PUBLIC_KEY: 9f9020fc-605d-4f9a-b4d6-a80091e5abc8
 
           X_BUILD_ENVIRONMENT: production
+
+          X_WCS_ADD_TO_CONSOLE: "off"
           
         with:
           working-directory: frontend
