@@ -114,6 +114,19 @@ def size():
     print("Recalculate size Status Code", response.status_code)
 
 
+def integrity():
+    token = get_token()
+    url = api_url + "admin/webcomponent/recalculate-integrity"
+    headers = {
+        "Authorization": "Bearer " + token
+    }
+    response = requests.patch(url, headers=headers)
+    print("Recalculate integrity Status Code", response.status_code)
+    if response.status_code != 200:
+        print("Error message", response.text)
+        exit(10)
+
+
 def post(token, wcs_manifest, image):
     url = api_url + "admin/webcomponent"
 
@@ -304,6 +317,8 @@ if __name__ == '__main__':
     parser.add_argument(
         '--size', help="Recalculates the size for every webcomponent.", action="store_true")
     parser.add_argument(
+        '--integrity', help="Stores the subresource integrity (sha384) of the dist files of every webcomponent version that has none yet. The store computes it on every push, this is for versions pushed before.", action="store_true")
+    parser.add_argument(
         '--version', help="Output version information and exits.", action="store_true")
 
     args = parser.parse_args()
@@ -376,6 +391,9 @@ if __name__ == '__main__':
 
     if(args.size):
         size()
+
+    if(args.integrity):
+        integrity()
 
     if(args.hide):
         patch_hidden(get_token(), args.hide, True)

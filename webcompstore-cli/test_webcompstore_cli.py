@@ -156,6 +156,26 @@ class CliTest(unittest.TestCase):
             ("PATCH", "/admin/webcomponent/my-widget/hidden", "Bearer test-token", {"hidden": False}),
         ])
 
+    def test_integrity_asks_the_store_to_backfill_the_hashes(self):
+        server = self.serve()
+
+        result = self.run_cli(server, "--integrity")
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(server.requests, [
+            ("PATCH", "/admin/webcomponent/recalculate-integrity", "Bearer test-token", None),
+        ])
+
+    def test_push_sends_no_integrity_the_store_computes_it(self):
+        server = self.serve()
+
+        result = self.run_cli(server, "--push", SHA, manifest=MANIFEST)
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        version = [r for r in server.calls("POST") if r[1] != "/admin/webcomponent"][0]
+        self.assertNotIn("integrity", version[3]["dist"])
+        self.assertNotIn("integrity", json.dumps(version[3]["distFiles"]))
+
     def test_hide_and_unhide_are_mutually_exclusive(self):
         server = self.serve()
 

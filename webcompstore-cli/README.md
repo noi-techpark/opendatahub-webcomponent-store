@@ -33,7 +33,7 @@ pip3 install -r requirements.txt
 You can get the following help message running `python3 webcompstore-cli.py --help`
 
 ```
-usage: webcompstore-cli.py [-h] [-l] [-y] [--push VERSION_TAG] [--delete UUID] [--hide UUID | --unhide UUID] [--production] [--lighthouse] [--size] [--version]
+usage: webcompstore-cli.py [-h] [-l] [-y] [--push VERSION_TAG] [--delete UUID] [--hide UUID | --unhide UUID] [--production] [--lighthouse] [--size] [--integrity] [--version]
 
 Webcomponent-Store cli program to interact with the API.
 
@@ -48,6 +48,7 @@ optional arguments:
   --production        Use production URL for API: api.webcomponents.opendatahub.com
   --lighthouse        Refetches the lighthouse stats for every webcomponent.
   --size              Recalculates the size for every webcomponent.
+  --integrity         Stores the subresource integrity (sha384) of the dist files of every webcomponent version that has none yet. The store computes it on every push, this is for versions pushed before.
   --version           Output version information and exits.
 ```
 
