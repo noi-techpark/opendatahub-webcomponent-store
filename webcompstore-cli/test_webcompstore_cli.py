@@ -194,29 +194,39 @@ class CliTest(unittest.TestCase):
         self.assertIn("/admin/webcomponent/existing-uuid", updated)
         self.assertIn("/admin/webcomponent/existing-uuid/abcdef12", updated)
         lookups = server.calls("GET")
-        self.assertEqual([r[2] for r in lookups], ["Bearer test-token"])
-        self.assertTrue(lookups[0][1].startswith("/admin/webcomponent?"))
+        self.assertTrue(lookups[0][1].startswith("/webcomponent?"))
+        self.assertTrue(lookups[1][1].startswith("/admin/webcomponent?"))
+        self.assertEqual(lookups[1][2], "Bearer test-token")
 
-    def test_push_looks_up_the_repository_instead_of_listing_everything(self):
+    def test_push_finds_a_listed_webcomponent_without_asking_the_admin_list(self):
+        existing = {"uuid": "existing-uuid", "repositoryUrl": MANIFEST["repositoryUrl"]}
+        server = self.serve(public_list=[existing], admin_status=500)
+
+        result = self.run_cli(server, "--push", SHA, manifest=MANIFEST)
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual([r[1] for r in server.calls("GET")], ["/webcomponent?pageSize=1000000"])
+        self.assertIn("/admin/webcomponent/existing-uuid", [r[1] for r in server.calls("PUT")])
+
+    def test_push_looks_up_the_repository_in_the_admin_list_instead_of_listing_everything(self):
         server = self.serve()
 
         self.run_cli(server, "--push", SHA, manifest=MANIFEST)
 
-        query = parse_qs(urlparse(server.calls("GET")[0][1]).query)
+        admin = [r for r in server.calls("GET") if r[1].startswith("/admin/webcomponent?")][0]
+        query = parse_qs(urlparse(admin[1]).query)
         self.assertEqual(query["searchTerm"], [MANIFEST["repositoryUrl"]])
         self.assertLessEqual(int(query["pageSize"][0]), 1000)
 
-    def test_push_falls_back_to_the_public_list_when_the_backend_has_no_admin_list(self):
-        for status in (404, 405):
+    def test_push_registers_a_new_webcomponent_on_a_backend_without_admin_list(self):
+        for status in (400, 404, 405):
             with self.subTest(status=status):
-                existing = {"uuid": "existing-uuid", "repositoryUrl": MANIFEST["repositoryUrl"]}
-                server = self.serve(public_list=[existing], admin_status=status)
+                server = self.serve(admin_status=status)
 
                 result = self.run_cli(server, "--push", SHA, manifest=MANIFEST)
 
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                self.assertEqual(server.calls("POST"), [])
-                self.assertIn("/admin/webcomponent/existing-uuid", [r[1] for r in server.calls("PUT")])
+                self.assertEqual(server.calls("POST")[0][1], "/admin/webcomponent")
 
     def test_push_stops_with_a_message_when_the_admin_list_is_refused(self):
         for status in (401, 403, 500):

@@ -221,8 +221,15 @@ def put_version(token, uuid, wcs_manifest, dist_files, version_tag):
         exit_on_version_error(response, version_tag, 3)
 
 
+# The public list first, as every backend serves it; only a hidden webcomponent, which it leaves
+# out, needs the admin list, which older backends do not have.
 def find_webcomp(token, repository_url):
-    for element in get_admin_list(token, repository_url)["content"]:
+    return (find_in(get_list()["content"], repository_url)
+            or find_in(get_admin_list(token, repository_url)["content"], repository_url))
+
+
+def find_in(elements, repository_url):
+    for element in elements:
         if repository_url == element["repositoryUrl"]:
             return element
     return None
@@ -234,7 +241,6 @@ def get_list():
     return response.json()
 
 
-# the public list leaves hidden webcomponents out, a push must still find them
 def get_admin_list(token, repository_url):
     url = api_url + "admin/webcomponent"
     headers = {
@@ -242,9 +248,9 @@ def get_admin_list(token, repository_url):
     }
     params = {"searchTerm": repository_url, "pageSize": 100}
     response = requests.get(url, headers=headers, params=params)
-    # a backend without hidden webcomponents has no admin list
-    if response.status_code in (404, 405):
-        return get_list()
+    # older backends answer a GET there with 400 (their error handler), 404 or 405: no hidden ones exist
+    if response.status_code in (400, 404, 405):
+        return {"content": []}
     if response.status_code != 200:
         print("Could not list webcomponents: GET " + url)
         print("Status Code", response.status_code)
