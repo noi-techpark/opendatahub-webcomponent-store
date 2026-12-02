@@ -146,7 +146,7 @@ class WebcomponentDescriptorServiceTest {
 
 		assertThat(service.getDescriptor(UUID, "old").getScripts().get(0).getIntegrity()).isEqualTo(ONE);
 		verify(writeWebcomponentVersionPort).saveWebcomponentVersion(version);
-		assertThat(dist.getIntegrity()).containsExactly(Map.entry("old.js", ONE));
+		assertThat(version.getDist().getIntegrity()).containsExactly(Map.entry("old.js", ONE));
 
 		service.getDescriptor(UUID, "old");
 
@@ -159,14 +159,15 @@ class WebcomponentDescriptorServiceTest {
 		var main = new DistSource();
 		main.setFile("main.js");
 		var dist = Dist.of("dist", List.of("main.js", "assets/huge.wasm"), List.of(main));
-		when(readWebcomponentVersionPort.getSpecificVersionOfWebcomponent(UUID, "1")).thenReturn(version("1", dist));
+		var version = version("1", dist);
+		when(readWebcomponentVersionPort.getSpecificVersionOfWebcomponent(UUID, "1")).thenReturn(version);
 		when(readWorkspacePort.openRegularFile(any())).thenAnswer(i -> new ByteArrayInputStream("one".getBytes()));
 
 		service.getDescriptor(UUID, "1");
 
 		verify(readWorkspacePort).openRegularFile(Paths.get(UUID, "1", "dist", "main.js"));
 		verify(readWorkspacePort, never()).openRegularFile(Paths.get(UUID, "1", "dist", "assets/huge.wasm"));
-		assertThat(dist.getIntegrity()).containsOnlyKeys("main.js");
+		assertThat(version.getDist().getIntegrity()).containsOnlyKeys("main.js");
 	}
 
 	@Test

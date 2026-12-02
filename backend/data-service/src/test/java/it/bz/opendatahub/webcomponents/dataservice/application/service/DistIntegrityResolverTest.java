@@ -124,8 +124,13 @@ class DistIntegrityResolverTest {
 	@Test
 	void storeAddsNewValuesKeepsStoredOnesAndSaves() {
 		var version = version(List.of("widget.js", "sub/chunk.js"), Map.of("widget.js", ONE, "dropped-from-list.js", "sha384-kept"));
+		var loaded = version.getDist();
 
 		resolver.store(version, Map.of("widget.js", "sha384-other", "sub/chunk.js", TWO));
+
+		assertThat(version.getDist()).as("a new instance, the loaded one is the jsonb snapshot").isNotSameAs(loaded);
+		assertThat(loaded.getIntegrity()).containsOnlyKeys("widget.js", "dropped-from-list.js");
+		assertThat(version.getDist().getFiles()).isEqualTo(loaded.getFiles());
 
 		assertThat(version.getDist().getIntegrity()).containsOnly(
 			Map.entry("widget.js", ONE),

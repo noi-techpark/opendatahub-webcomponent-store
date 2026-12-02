@@ -70,7 +70,8 @@ public class DistIntegrityResolver {
 		integrity.forEach(merged::putIfAbsent);
 
 		if(merged.size() > storedCount) {
-			dist.setIntegrity(merged);
+			// a new Dist, not a changed one: the jsonb type compares by identity and keeps the loaded instance as its snapshot, so a mutated one is never written
+			version.setDist(Dist.of(dist.getBasePath(), dist.getFiles(), dist.getScripts(), merged));
 			writeWebcomponentVersionPort.saveWebcomponentVersion(version);
 		}
 	}
