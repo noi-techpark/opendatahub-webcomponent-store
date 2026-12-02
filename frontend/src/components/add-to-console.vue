@@ -5,24 +5,29 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
 <template>
-  <div v-if="enabled" class="add-to-console mt-3">
+  <div v-if="enabled" class="add-to-console">
     <a
       id="details-add-to-console"
-      class="simple-btn btn btn-outline-primary"
+      class="btn btn-primary"
       :class="{ disabled: !href }"
       :href="href || null"
       :aria-disabled="href ? null : 'true'"
+      aria-describedby="add-to-console-note"
       :title="title"
       target="_blank"
       rel="noopener noreferrer"
     >
       Add to console
     </a>
-    <small class="add-to-console-risk text-danger ml-2">
-      Risky: third-party script
-    </small>
-    <small v-if="link.error" class="add-to-console-error text-danger d-block">
-      {{ link.error }}
+    <small id="add-to-console-note" class="add-to-console-note d-block">
+      <span
+        v-if="link.reason"
+        class="add-to-console-reason d-block font-weight-bold"
+      >
+        {{ link.reason }}
+      </span>
+      Runs in your Open Data Hub console as third-party code. You confirm it
+      there.
     </small>
   </div>
 </template>
@@ -48,7 +53,7 @@ export default {
     link() {
       const { webcomponent, configuration, versionTag, snippet } = this.state;
       if (!this.enabled || !webcomponent || !configuration) {
-        return { href: '', error: '' };
+        return { href: '', reason: '' };
       }
 
       const version = resolveVersionTag(versionTag, webcomponent.versions);
@@ -58,8 +63,17 @@ export default {
         tagName,
         (schema || []).map((option) => option.key)
       );
-      if (!version || !options) {
-        return { href: '', error: '' };
+      if (!version) {
+        return {
+          href: '',
+          reason: 'This webcomponent has no published version to add yet.',
+        };
+      }
+      if (!options) {
+        return {
+          href: '',
+          reason: `The embed code has no <${tagName}> element, so there is no configuration to add. Discard the changes to the code to add it.`,
+        };
       }
 
       try {
@@ -68,10 +82,10 @@ export default {
           version,
           options,
         });
-        return { href, error: '' };
+        return { href, reason: '' };
       } catch (e) {
         if (e instanceof LinkTooLongError) {
-          return { href: '', error: e.message };
+          return { href: '', reason: e.message };
         }
         throw e;
       }
@@ -81,10 +95,16 @@ export default {
     },
     title() {
       return (
-        this.link.error ||
+        this.link.reason ||
         `Sends this configuration to the console at ${this.$env.CONSOLE_URL}. You review it there before anything is added.`
       );
     },
   },
 };
 </script>
+
+<style lang="scss" scoped>
+.add-to-console-note {
+  max-width: 36rem;
+}
+</style>

@@ -50,13 +50,19 @@ describe('AddToConsole', () => {
     CONSOLE_URL: 'https://console.example.org',
   };
 
-  it('shows the button and the risk note with the switch on', () => {
+  it('shows an enabled primary button and the note on what it does with the switch on', () => {
     const wrapper = mountButton(on);
+    const anchor = wrapper.find('#details-add-to-console');
 
-    expect(wrapper.find('#details-add-to-console').text()).toBe(
-      'Add to console'
+    expect(anchor.text()).toBe('Add to console');
+    expect(anchor.classes()).toEqual(['btn', 'btn-primary']);
+    expect(anchor.attributes('aria-describedby')).toBe('add-to-console-note');
+    expect(
+      wrapper.find('#add-to-console-note').text().replace(/\s+/g, ' ')
+    ).toBe(
+      'Runs in your Open Data Hub console as third-party code. You confirm it there.'
     );
-    expect(wrapper.text()).toContain('Risky: third-party script');
+    expect(wrapper.find('.add-to-console-reason').exists()).toBe(false);
   });
 
   it('is absent with the switch off', () => {
@@ -101,13 +107,29 @@ describe('AddToConsole', () => {
     expect(anchor.attributes('rel')).toBe('noopener noreferrer');
   });
 
-  it('has no link while the snippet has no webcomponent element', () => {
-    const anchor = mountButton(on, { snippet: '' }).find(
-      '#details-add-to-console'
-    );
+  it('is disabled and says why while the snippet has no webcomponent element', () => {
+    const wrapper = mountButton(on, { snippet: '' });
+    const anchor = wrapper.find('#details-add-to-console');
 
     expect(anchor.attributes('href')).toBeUndefined();
     expect(anchor.attributes('aria-disabled')).toBe('true');
+    expect(anchor.classes()).toContain('disabled');
+    expect(wrapper.find('.add-to-console-reason').text()).toMatch(
+      /no <carsharing-widget> element/
+    );
+  });
+
+  it('is disabled and says why when the webcomponent has no published version', () => {
+    const wrapper = mountButton(on, {
+      webcomponent: { uuid: UUID, versions: [{ versionTag: 'latest' }] },
+    });
+
+    expect(
+      wrapper.find('#details-add-to-console').attributes('href')
+    ).toBeUndefined();
+    expect(wrapper.find('.add-to-console-reason').text()).toMatch(
+      /no published version/
+    );
   });
 
   it('carries only the attributes that are manifest options', () => {
@@ -147,7 +169,7 @@ describe('AddToConsole', () => {
     expect(anchor.attributes('title')).toMatch(
       /too long to send to the console/
     );
-    expect(wrapper.find('.add-to-console-error').text()).toMatch(
+    expect(wrapper.find('.add-to-console-reason').text()).toMatch(
       /too long to send to the console/
     );
   });

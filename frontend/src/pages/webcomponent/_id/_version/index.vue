@@ -29,6 +29,7 @@
                                         </div>
                                     </div>
                                 </div>
+                                <add-to-console class="mb-3"></add-to-console>
                             </div>
                         </div>
                         <div class="col-lg-4 justify-content-between ">
@@ -185,7 +186,6 @@
                                             <div @click="copySnippetToClipboard" id="details-copy-embed-link" class="simple-btn btn btn-primary">
                                                 Copy embed code
                                             </div>
-                                            <add-to-console></add-to-console>
                                             <b-popover
                                                 id="popover"
                                                 target="details-copy-embed-link"
