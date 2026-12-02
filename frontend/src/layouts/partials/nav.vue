@@ -27,15 +27,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
           <b-navbar-toggle
             class="border-0"
-            @click="$emit('toggle-overlay')"
             target="navbar-collapse"
+            @click="$emit('toggle-overlay')"
           >
             <template>
               <img src="/icons/hamburger.svg" alt="Menu" />
             </template>
           </b-navbar-toggle>
 
-          <b-collapse is-nav id="navbar-collapse" class="py-2 p-lg-0">
+          <b-collapse id="navbar-collapse" is-nav class="py-2 p-lg-0">
             <b-navbar-nav class="flex-grow-1 align-items-center">
               <b-nav-item-dropdown text="How to">
                 <b-dropdown-item
@@ -57,10 +57,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
               >
                 Validator
               </b-nav-item>
-              <b-nav-item
-                href="https://opendatahub.com/contact"
-                target="_blank"
-              >
+              <b-nav-item href="https://opendatahub.com/contact">
                 Contact
               </b-nav-item>
             </b-navbar-nav>
@@ -75,8 +72,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 import ToolBadge from '~/components/menu/tool-badge.vue';
 
 export default {
-  components: { ToolBadge },
   name: 'Nav',
+  components: { ToolBadge },
   data: () => {
     return {
       showBadge: process.env.BUILD_ENVIRONMENT === 'testing',

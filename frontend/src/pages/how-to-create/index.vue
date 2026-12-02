@@ -48,7 +48,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <br />
             <a
               href="https://github.com/noi-techpark/webcomp-boilerplate"
-              target="_blank"
               class="btn btn-primary"
               >ACCESS THE BOILERPLATE
             </a>
@@ -73,7 +72,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <br />
             <a
               href="https://github.com/noi-techpark/webcomp-boilerplate"
-              target="_blank"
               class="btn btn-primary"
               >ACCESS THE BOILERPLATE
             </a>
@@ -97,7 +95,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <br />
             <a
               href="https://webcomponents.opendatahub.com/validator/"
-              target="_blank"
               class="btn btn-primary"
               >ACCESS THE VALIDATOR
             </a>
@@ -121,7 +118,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <br />
             <a
               href="https://webpack.js.org/guides/getting-started/"
-              target="_blank"
               class="btn btn-primary"
               >ACCESS THE WEBPACK GUIDES
             </a>
@@ -143,10 +139,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             use it for your Web Component development process using the
             Boilerplate provided by the Open Data Hub.
             <br />
-            <a
-              href="https://docs.docker.com/install/"
-              target="_blank"
-              class="btn btn-primary"
+            <a href="https://docs.docker.com/install/" class="btn btn-primary"
               >ACCESS THE DOCKER INSTALLATION GUIDE
             </a>
           </div>
@@ -168,7 +161,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <br />
             <a
               href="https://github.com/noi-techpark/webcomp-boilerplate"
-              target="_blank"
               class="btn btn-primary"
               >ACCESS THE BOILERPLATE
             </a>

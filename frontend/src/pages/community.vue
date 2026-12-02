@@ -18,17 +18,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         Store.
       </p>
       <div class="logo_container">
-        <a class="img_container" href="https://noi.bz.it" target="_blank">
+        <a class="img_container" href="https://noi.bz.it">
           <img src="/NOI-logo.png" height="100" />
         </a>
-        <a class="img_container" href="https://konverto.eu" target="_blank">
+        <a class="img_container" href="https://konverto.eu">
           <img src="/KONVERTO_Logo.png" width="350" />
         </a>
-        <a
-          class="img_container"
-          href="https://idm-suedtirol.com"
-          target="_blank"
-        >
+        <a class="img_container" href="https://idm-suedtirol.com">
           <img src="/IDM-logo.png" height="100" />
         </a>
       </div>
@@ -46,7 +42,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
       </p>
       See
       <a
-        target="_blank"
         class="text-secondary"
         href="https://github.com/noi-techpark/odh-web-components-store/graphs/contributors"
         >Contributors on GitHub</a

@@ -27,7 +27,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             </a>
           </div>
           <div class="col-12 col-xl-4 mt-2 mt-xl-0">
-            <a href="https://opendatahub.com" target="_blank">
+            <a href="https://opendatahub.com">
               <div class="card h-100 p-3 d-flex flex-row align-items-center">
                 <div class="flex-shrink-1">
                   <img
@@ -41,7 +41,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             </a>
           </div>
           <div class="col-12 col-xl-4 mt-2 mt-xl-0">
-            <a href="https://noi.bz.it" target="_blank">
+            <a href="https://noi.bz.it">
               <div class="card h-100 p-3 d-flex flex-row align-items-center">
                 <div class="flex-shrink-1">
                   <img
@@ -69,7 +69,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
               <a
                 class="text-underline-hover"
                 href="https://opendatahub.com/contact"
-                target="_blank"
                 >Contact</a
               >
             </div>
@@ -77,17 +76,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
           <div class="col-12 col-lg-3 mt-3 mt-lg-0">
             <div class="d-flex flex-column">
               <span class="mb-1 text-semibold">Quickstart</span>
-              <a
-                class="text-underline-hover"
-                href="https://opendatahub.com"
-                target="_blank"
+              <a class="text-underline-hover" href="https://opendatahub.com"
                 >Open Data Hub Website</a
               >
               <a class="text-underline-hover" href="/">Web Components</a>
               <a
                 class="text-underline-hover"
                 href="https://databrowser.opendatahub.com"
-                target="_blank"
                 >Databrowser</a
               >
             </div>
@@ -101,7 +96,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 <a
                   class="text-underline-hover"
                   href="https://opendatahub.com/community#contributors"
-                  target="_blank"
                 >
                   Check them out!</a
                 ></span
@@ -113,7 +107,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
               <span class="mb-1 text-semibold">Social Media</span>
               <a
                 href="https://github.com/noi-techpark"
-                target="_blank"
                 class="d-flex align-items-center"
               >
                 <img class="mr-2" src="/icons/footer/github.svg" alt="GitHub" />
@@ -121,7 +114,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
               </a>
               <a
                 href="https://t.me/OpenDataHub"
-                target="_blank"
                 class="d-flex align-items-center"
               >
                 <img
@@ -133,7 +125,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
               </a>
               <a
                 href="https://app.element.io/#/room/#opendatahub:matrix.org"
-                target="_blank"
                 class="d-flex align-items-center"
               >
                 <img
@@ -145,7 +136,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
               </a>
               <a
                 href="https://www.facebook.com/opendatahub/"
-                target="_blank"
                 class="d-flex align-items-center"
               >
                 <img
@@ -163,10 +153,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     <div class="py-3 text-center">
       <span class="text-muted text-small">
         @Open Data Hub |
-        <a
-          class="text-decoration-underline"
-          target="_blank"
-          href="https://noi.bz.it/en/privacy"
+        <a class="text-decoration-underline" href="https://noi.bz.it/en/privacy"
           >Privacy</a
         >
         | <a class="text-decoration-underline" href="/imprint/">Imprint</a>

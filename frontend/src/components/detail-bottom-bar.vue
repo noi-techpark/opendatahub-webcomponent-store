@@ -161,7 +161,7 @@ export default {
 
       if (result) {
         const url = 'https://codesandbox.io/s/' + result;
-        window.open(url, '_blank').focus();
+        window.location.assign(url);
       }
 
       await this.$store.dispatch('loader/finishLoading');

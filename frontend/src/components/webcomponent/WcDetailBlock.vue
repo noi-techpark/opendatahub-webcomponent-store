@@ -65,7 +65,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     <a
                       v-if="author.organizationUrl"
                       :href="author.organizationUrl"
-                      target="_blank"
                       class="font-weight-normal"
                       >{{ author.organizationUrl }}</a
                     >
@@ -100,7 +99,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                       <a
                         v-if="author.organizationUrl"
                         :href="author.organizationUrl"
-                        target="_blank"
                         class="font-weight-normal"
                         >{{ author.organizationUrl }}</a
                       >
@@ -123,7 +121,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                   v-if="component.license && component.license.seeAlso"
                   :href="component.license.seeAlso[0]"
                   :title="component.license.name"
-                  target="_blank"
                   >{{ component.license.licenseId }}</a
                 >
                 <div v-else-if="component.license" class="font-weight-bold">
@@ -165,7 +162,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
               <div class="d-table-cell">
                 <a
                   :href="component.repositoryUrl"
-                  target="_blank"
                   class="font-weight-bold text-underline"
                   >Go to repository</a
                 >

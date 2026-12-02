@@ -29,7 +29,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     </div>
     <div class="d-flex align-items-center">
       <a
-        target="_blank"
         class="text-secondary"
         href="https://github.com/noi-techpark/odh-web-components-store/graphs/contributors"
         >Check GitHub data</a

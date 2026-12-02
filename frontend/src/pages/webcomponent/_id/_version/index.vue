@@ -45,7 +45,7 @@
                                             {{ mobileRating }}
                                         </div>
                                     </circular-chart>
-                                    <a :href="pageSpeedInsightUrl" target="_blank" class="text-underline">
+                                    <a :href="pageSpeedInsightUrl" class="text-underline">
                                         Mobile perf.
                                     </a>
                                 </div>
@@ -56,7 +56,7 @@
                                             {{ desktopRating }}
                                         </div>
                                     </circular-chart>
-                                    <a :href="pageSpeedInsightUrl" target="_blank" class="text-underline">
+                                    <a :href="pageSpeedInsightUrl" class="text-underline">
                                         Desktop perf.
                                     </a>
                                 </div>

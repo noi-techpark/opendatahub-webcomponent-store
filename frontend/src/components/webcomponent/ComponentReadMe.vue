@@ -31,7 +31,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
               <a
                 v-if="author.organizationUrl"
                 :href="author.organizationUrl"
-                target="_blank"
                 class="font-weight-normal"
                 >{{ author.organizationUrl }}</a
               >
@@ -57,7 +56,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
               <a
                 v-if="author.organizationUrl"
                 :href="author.organizationUrl"
-                target="_blank"
                 class="font-weight-normal"
                 >&lt;{{ author.organizationUrl }}&gt;</a
               >
