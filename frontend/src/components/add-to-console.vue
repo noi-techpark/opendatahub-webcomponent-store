@@ -5,31 +5,43 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
 <template>
-  <div v-if="enabled" class="add-to-console">
+  <a
+    v-if="enabled && placement === 'rail'"
+    id="rail-add-to-console"
+    v-bind="anchor"
+    class="
+      bottom-bar-button
+      d-flex
+      justify-content-center
+      align-items-center
+      text-uppercase
+    "
+    :class="{ disabled: !href }"
+    :aria-label="label"
+  >
+    <img :src="require('static/icons/ic_add.svg')" class="p-1" alt="" />
+    <div class="bottom-bar-button-text p-1">{{ label }}</div>
+  </a>
+  <span v-else-if="enabled" class="add-to-console">
     <a
       id="details-add-to-console"
-      class="btn btn-primary"
+      v-bind="anchor"
+      class="simple-btn btn btn-primary"
       :class="{ disabled: !href }"
-      :href="href || null"
-      :aria-disabled="href ? null : 'true'"
-      aria-describedby="add-to-console-note"
-      :title="title"
-      target="_blank"
-      rel="noopener noreferrer"
+      aria-describedby="add-to-console-hint"
     >
-      Add to console
+      {{ label }}
     </a>
-    <small id="add-to-console-note" class="add-to-console-note d-block">
+    <small id="add-to-console-hint" class="add-to-console-hint d-block">
       <span
         v-if="link.reason"
         class="add-to-console-reason d-block font-weight-bold"
       >
         {{ link.reason }}
       </span>
-      Runs in your Open Data Hub console as third-party code. You confirm it
-      there.
+      {{ hint }}
     </small>
-  </div>
+  </span>
 </template>
 
 <script>
@@ -40,9 +52,22 @@ import {
   resolveVersionTag,
 } from '~/utils/console-link';
 
-// The button exists only when the build switched it on (WCS_ADD_TO_CONSOLE, see nuxt.config.js).
+const HINT = 'Add this widget to your personal Open Data Hub console.';
+
+// The action exists only when the build switched it on (WCS_ADD_TO_CONSOLE, see nuxt.config.js).
+// One action, two places on the detail page: the Share section and the bottom rail.
 export default {
   name: 'AddToConsole',
+  props: {
+    placement: {
+      type: String,
+      default: 'share',
+      validator: (value) => ['share', 'rail'].includes(value),
+    },
+  },
+  data() {
+    return { label: 'Add to your console', hint: HINT };
+  },
   computed: {
     enabled() {
       return this.$env.ADD_TO_CONSOLE === 'on' && !!this.$env.CONSOLE_URL;
@@ -93,18 +118,25 @@ export default {
     href() {
       return this.link.href;
     },
-    title() {
-      return (
-        this.link.reason ||
-        `Sends this configuration to the console at ${this.$env.CONSOLE_URL}. You review it there before anything is added.`
-      );
+    anchor() {
+      return {
+        href: this.href || null,
+        'aria-disabled': this.href ? null : 'true',
+        title: this.link.reason || HINT,
+        target: '_blank',
+        rel: 'noopener noreferrer',
+      };
     },
   },
 };
 </script>
 
 <style lang="scss" scoped>
-.add-to-console-note {
+.add-to-console-hint {
   max-width: 36rem;
+}
+
+.bottom-bar-button.disabled {
+  cursor: not-allowed;
 }
 </style>

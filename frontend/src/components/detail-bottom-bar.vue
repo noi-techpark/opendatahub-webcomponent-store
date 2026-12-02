@@ -31,6 +31,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <div class="bottom-bar-button-text p-1">share</div>
         </div>
 
+        <add-to-console placement="rail"></add-to-console>
+
         <div
             class="bottom-bar-button d-flex justify-content-center align-items-center text-uppercase"
             @click="handleScroll('chooseRightSidebarTab',2)"
@@ -44,8 +46,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 </template>
 
 <script>
+import AddToConsole from '~/components/add-to-console.vue';
+
 export default {
   name: 'DetailBottomBar',
+  components: { AddToConsole },
   props: {
     selectedView: {
       type: String,

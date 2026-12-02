@@ -11,7 +11,7 @@ localVue.use(Vuex);
 
 const UUID = 'cb25f9ff-de41-4d26-8b90-cf233c3a3b11';
 
-function mountButton(env, webcomponentState = {}) {
+function mountButton(env, webcomponentState = {}, placement = 'share') {
   const store = new Vuex.Store({
     modules: {
       webcomponent: {
@@ -37,7 +37,12 @@ function mountButton(env, webcomponentState = {}) {
     },
   });
 
-  return mount(AddToConsole, { localVue, store, mocks: { $env: env } });
+  return mount(AddToConsole, {
+    localVue,
+    store,
+    propsData: { placement },
+    mocks: { $env: env },
+  });
 }
 
 function link(wrapper) {
@@ -50,19 +55,46 @@ describe('AddToConsole', () => {
     CONSOLE_URL: 'https://console.example.org',
   };
 
-  it('shows an enabled primary button and the note on what it does with the switch on', () => {
+  it('shows an enabled button and the hint in the share section with the switch on', () => {
     const wrapper = mountButton(on);
     const anchor = wrapper.find('#details-add-to-console');
 
-    expect(anchor.text()).toBe('Add to console');
-    expect(anchor.classes()).toEqual(['btn', 'btn-primary']);
-    expect(anchor.attributes('aria-describedby')).toBe('add-to-console-note');
-    expect(
-      wrapper.find('#add-to-console-note').text().replace(/\s+/g, ' ')
-    ).toBe(
-      'Runs in your Open Data Hub console as third-party code. You confirm it there.'
+    expect(anchor.text()).toBe('Add to your console');
+    expect(anchor.classes()).toEqual(['simple-btn', 'btn', 'btn-primary']);
+    expect(anchor.attributes('aria-describedby')).toBe('add-to-console-hint');
+    expect(wrapper.find('#add-to-console-hint').text()).toBe(
+      'Add this widget to your personal Open Data Hub console.'
     );
     expect(wrapper.find('.add-to-console-reason').exists()).toBe(false);
+  });
+
+  it('is an icon and label item with the same link in the rail', () => {
+    const share = mountButton(on);
+    const rail = mountButton(on, {}, 'rail');
+    const item = rail.find('#rail-add-to-console');
+
+    expect(item.element.classList.contains('bottom-bar-button')).toBe(true);
+    expect(item.find('img').exists()).toBe(true);
+    expect(item.text()).toBe('Add to your console');
+    expect(item.attributes('aria-label')).toBe('Add to your console');
+    expect(item.attributes('title')).toBe(
+      'Add this widget to your personal Open Data Hub console.'
+    );
+    expect(item.attributes('href')).toBe(
+      share.find('#details-add-to-console').attributes('href')
+    );
+    expect(rail.find('#add-to-console-hint').exists()).toBe(false);
+  });
+
+  it('is disabled in the rail and says why in its title', () => {
+    const item = mountButton(on, { snippet: '' }, 'rail').find(
+      '#rail-add-to-console'
+    );
+
+    expect(item.attributes('href')).toBeUndefined();
+    expect(item.attributes('aria-disabled')).toBe('true');
+    expect(item.classes()).toContain('disabled');
+    expect(item.attributes('title')).toMatch(/no <carsharing-widget> element/);
   });
 
   it('is absent with the switch off', () => {
@@ -70,6 +102,9 @@ describe('AddToConsole', () => {
 
     expect(wrapper.find('#details-add-to-console').exists()).toBe(false);
     expect(wrapper.text()).toBe('');
+    expect(
+      mountButton({ ADD_TO_CONSOLE: 'off', CONSOLE_URL: '' }, {}, 'rail').html()
+    ).toBe('');
   });
 
   it('is absent when the switch is on but the console url is missing', () => {
