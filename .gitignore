@@ -10,3 +10,4 @@ docker-compose-local.yml
 webcompstore-cli/py-env
 workspace/
 node_modules/
+__pycache__/
