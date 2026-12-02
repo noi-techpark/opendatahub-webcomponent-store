@@ -16,11 +16,9 @@ function sources(dir) {
   });
 }
 
-// Links open in the same tab. A new tab stays where it is the point: the
-// fullscreen preview's "open in new tab" and Add to your console, which opens
-// the console beside the store.
+// Links open in the same tab. A file here keeps a new tab the user approved.
 const allowed = new Set([
-  'components/add-to-console.vue',
+  // The fullscreen preview's "open in new tab" is a new tab by its name
   'components/detail-bottom-bar.vue',
 ]);
 

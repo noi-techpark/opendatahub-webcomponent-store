@@ -135,11 +135,16 @@ describe('AddToConsole', () => {
     expect(url.searchParams.get('version')).toBe('2a5608ad');
   });
 
-  it('opens the console in a new tab without handing over the opener', () => {
-    const anchor = mountButton(on).find('#details-add-to-console');
+  it('opens the console in the same tab, from the Share section and from the rail', () => {
+    for (const [placement, id] of [
+      ['share', '#details-add-to-console'],
+      ['rail', '#rail-add-to-console'],
+    ]) {
+      const anchor = mountButton(on, {}, placement).find(id);
 
-    expect(anchor.attributes('target')).toBe('_blank');
-    expect(anchor.attributes('rel')).toBe('noopener noreferrer');
+      expect(anchor.attributes('href')).toBeDefined();
+      expect(anchor.attributes('target')).toBeUndefined();
+    }
   });
 
   it('is disabled and says why while the snippet has no webcomponent element', () => {

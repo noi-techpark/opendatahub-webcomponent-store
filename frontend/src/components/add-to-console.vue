@@ -123,8 +123,6 @@ export default {
         href: this.href || null,
         'aria-disabled': this.href ? null : 'true',
         title: this.link.reason || HINT,
-        target: '_blank',
-        rel: 'noopener noreferrer',
       };
     },
   },
