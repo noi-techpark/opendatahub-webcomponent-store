@@ -77,9 +77,9 @@ public class WebcomponentPreviewService implements GetDefaultPreviewSnippetUseCa
 
 	// A multiselect default can be a list; the configurator joins the selected values with commas
 	private String defaultAsAttribute(Object defaultValue) {
-		if(defaultValue instanceof java.util.List<?> list) {
-			var parts = new ArrayList<String>();
-			for(var item : list) {
+		if(defaultValue instanceof java.util.List) {
+			java.util.List<String> parts = new ArrayList<String>();
+			for(Object item : (java.util.List<?>) defaultValue) {
 				parts.add(String.valueOf(item));
 			}
 			return String.join(",", parts);
