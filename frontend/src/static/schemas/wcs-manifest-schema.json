@@ -159,7 +159,12 @@
 							"minimum": 1
 						},
 						"default": {
-							"type": "string",
+							"type": ["string", "array"],
+							"items": {
+								"type": "string"
+							},
+							"uniqueItems": true,
+							"minItems": 1,
 							"validDefault": {
 								"$data": "2/values"
 							}
@@ -170,7 +175,25 @@
 				}
 			},
 			"required": ["key", "type", "options"],
-			"additionalProperties": false
+			"additionalProperties": false,
+			"if": {
+				"properties": {
+					"type": {
+						"const": "select"
+					}
+				}
+			},
+			"then": {
+				"properties": {
+					"options": {
+						"properties": {
+							"default": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			}
 		},
 		"optionObject": {
 			"type": "object",

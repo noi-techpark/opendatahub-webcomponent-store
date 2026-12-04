@@ -51,11 +51,17 @@ const Validator = {
         parentDataProperty,
         rootData
       ) {
-        return (
-          !!parentData.default &&
-          !!parentData.values &&
-          parentData.values.includes(parentData.default)
-        );
+        const values = parentData.values;
+        const def = parentData.default;
+        if (!Array.isArray(values)) {
+          return false;
+        }
+        // A multiselect may preselect several values (the schema allows a
+        // list there only); each of them has to be one of the values.
+        if (Array.isArray(def)) {
+          return def.every((value) => values.includes(value));
+        }
+        return values.includes(def);
       },
       errors: true,
     });

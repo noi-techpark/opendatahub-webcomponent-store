@@ -57,8 +57,9 @@ public class WebcomponentPreviewService implements GetDefaultPreviewSnippetUseCa
 			val innerOptions = (LinkedHashMap<String, Object>)option.getOptions();
 
 			if(optionIsRequiredOrHasDefaultValue(option, innerOptions)) {
+				var defaultValue = defaultAsAttribute(innerOptions.get("default"));
 				var quotes = "\"";
-				if(innerOptions.get("default") instanceof String && ((String)innerOptions.get("default")).contains(quotes)) {
+				if(defaultValue.contains(quotes)) {
 					quotes = "'";
 				}
 
@@ -67,13 +68,25 @@ public class WebcomponentPreviewService implements GetDefaultPreviewSnippetUseCa
 				}
 				else {
 					attribs.add(
-						option.getKey() + "=" + quotes + innerOptions.get("default") + quotes
+						option.getKey() + "=" + quotes + defaultValue + quotes
 					);
 				}
 			}
 		}
 
 		return  "<"+tagName+" " +  String.join(" ", attribs) + "></"+tagName+">";
+	}
+
+	// A multiselect default can be a list; the configurator joins the selected values with commas
+	private String defaultAsAttribute(Object defaultValue) {
+		if(defaultValue instanceof java.util.List<?> list) {
+			var parts = new ArrayList<String>();
+			for(var item : list) {
+				parts.add(String.valueOf(item));
+			}
+			return String.join(",", parts);
+		}
+		return String.valueOf(defaultValue);
 	}
 
 	private boolean optionIsRequiredOrHasDefaultValue(it.bz.opendatahub.webcomponents.common.data.struct.Configuration.Options option, LinkedHashMap<String, Object> innerOptions) {
