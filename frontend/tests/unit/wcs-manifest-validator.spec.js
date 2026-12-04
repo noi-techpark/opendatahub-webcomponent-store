@@ -75,6 +75,50 @@ describe('wcs-manifest validator', () => {
     });
   });
 
+  describe('multiselect default', () => {
+    function multiselectOption(options) {
+      return { key: 'source', type: 'multiselect', label: 'Source', options };
+    }
+
+    it('accepts a single listed value', () => {
+      expect(
+        errorsOf(multiselectOption({ values: ['a', 'b', 'c'], default: 'b' }))
+      ).toBeNull();
+    });
+
+    it('accepts a list of listed values', () => {
+      expect(
+        errorsOf(
+          multiselectOption({ values: ['a', 'b', 'c'], default: ['a', 'c'] })
+        )
+      ).toBeNull();
+    });
+
+    it('rejects a list with a value missing from the values', () => {
+      const errors = errorsOf(
+        multiselectOption({ values: ['a', 'b'], default: ['a', 'x'] })
+      );
+
+      expect(errors).toEqual([
+        expect.objectContaining({
+          path: '.configuration.options[0].options.default',
+        }),
+      ]);
+    });
+
+    it('rejects an empty list', () => {
+      expect(
+        errorsOf(multiselectOption({ values: ['a', 'b'], default: [] }))
+      ).not.toBeNull();
+    });
+  });
+
+  it('rejects a list default on a single select', () => {
+    expect(
+      errorsOf(selectOption({ values: ['a', 'b'], default: ['a'] }))
+    ).not.toBeNull();
+  });
+
   it('still rejects an unknown option type', () => {
     expect(
       errorsOf({ key: 'x', type: 'date', label: 'X', options: {} })
